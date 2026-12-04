@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-dev.ps1",
-    "start": "npm run build:web && node --env-file=.env server.js",
+    "start": "node server.js",
     "start:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1",
     "db:start": "supabase start",
     "db:stop": "supabase stop",

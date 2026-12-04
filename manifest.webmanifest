@@ -1,0 +1,19 @@
+{
+  "name": "Pertineo",
+  "short_name": "Pertineo",
+  "description": "Grupos para compartir lo que sabes y te interesa.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F0F2F5",
+  "theme_color": "#008069",
+  "icons": [
+    {
+      "src": "/pertineo-logo.png",
+      "sizes": "768x768",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

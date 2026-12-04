@@ -1,0 +1,18 @@
+.env
+data/
+node_modules/
+.test-*.json
+electron/public-config.json
+dist/
+www/
+android/.gradle/
+android/build/
+android/app/build/
+.pem
+.key
+firebase-adminsdk*.json
+service-account*.json
+android/local.properties
+# Instaladores compilados
+APPS/*.apk
+APPS/*.exe

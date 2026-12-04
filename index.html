@@ -554,7 +554,7 @@
     .profile-card { border:0; border-radius:21px; background:#1d211e; color:#fff; }
     .account-panel { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:14px; border-radius:18px; padding:15px; background:#1d211e; }
     .account-panel p { flex:1 1 100%; margin:0; color:#f4f6f4; font-size:12px; }
-    .profile-avatar img { width:100%; height:100%; border-radius:inherit; object-fit:cover; }
+    .profile-avatar img,.mini-profile-avatar img { width:100%; height:100%; border-radius:inherit; object-fit:cover; }
     .profile-copy h2 { color:#fff; }
     .profile-copy p { color:#f4f6f4; }
     .interest-tags span { background:#747a76; color:#f4f6f4; }
@@ -1237,8 +1237,8 @@
         <p>En Pertineo, cada interés compartido puede convertirse en una gran conversación.</p>
       </div>
       <div class="mini-profile">
-        <div class="avatar amber" aria-hidden="true"></div>
-        <div class="mini-profile-info"><strong>Perfil vacío</strong><span>Inicia sesión para configurarlo</span></div>
+        <div class="avatar amber mini-profile-avatar" aria-hidden="true"></div>
+        <div class="mini-profile-info"><strong>Perfil</strong><span>Inicia sesión</span></div>
         <button class="icon-button" aria-label="Abrir mi perfil" data-nav="profile" style="margin-left:auto;border:0"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button>
       </div>
     </aside>
@@ -1490,6 +1490,7 @@
     let replyToMessageId = null;
     const AUTH_REFRESH_TOKEN_KEY = "pertineo.auth.refresh-token";
     const AUTH_PKCE_VERIFIER_KEY = "pertineo.auth.pkce-verifier";
+    const AUTH_PENDING_VERIFICATION_KEY = "pertineo.auth.pending-verification";
     const liveLocationWatches = new Map();
     const overlayAnimations = new WeakMap();
     let verification = null;
@@ -1795,7 +1796,12 @@
     initializeInterfaceLanguage();
     function setPublicProfile(username, avatarKey) {
       const cleanName = typeof username==="string" ? username.trim() : "";
-      const hasProfile = cleanName.length>0;
+      const metadata=currentAccountUser&&currentAccountUser.user_metadata;
+      const fallbackName=metadata&&[metadata.username,metadata.full_name,metadata.name]
+        .find(value=>typeof value==="string"&&value.trim());
+      const displayName=cleanName||(typeof fallbackName==="string"?fallbackName.trim():"");
+      const hasProfile = displayName.length>0;
+      const isSignedIn=Boolean(currentAccountUser&&accessToken);
       const profileName=document.querySelector(".profile-copy h2");
       const profileHandle=document.querySelector(".profile-copy p");
       const miniProfileName=document.querySelector(".mini-profile-info strong");
@@ -1804,25 +1810,24 @@
         if (hasProfile) element.setAttribute("translate","no");
         else element.removeAttribute("translate");
       }
-      profileName.textContent = hasProfile ? cleanName : "Tu perfil";
+      profileName.textContent = hasProfile ? displayName : "Tu perfil";
       profileHandle.textContent = hasProfile
-        ? `@${cleanName.toLocaleLowerCase(currentAppLocale()).replace(/\s+/g,"")}`
-        : "Inicia sesión y completa tus datos para mostrar tu perfil.";
-      miniProfileName.textContent=hasProfile ? cleanName : "Perfil vacío";
-      miniProfileHandle.textContent=hasProfile
-        ? `@${cleanName.toLocaleLowerCase(currentAppLocale()).replace(/\s+/g,"")}`
-        : "Inicia sesión para configurarlo";
-      const avatar = document.querySelector(".profile-avatar");
-      avatar.replaceChildren();
-      avatar.textContent = hasProfile
-        ? cleanName.split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase()
-        : "";
+        ? `@${displayName.toLocaleLowerCase(currentAppLocale()).replace(/\s+/g,"")}`
+        : isSignedIn ? "Sesión iniciada" : "Inicia sesión y completa tus datos para mostrar tu perfil.";
+      miniProfileName.textContent=hasProfile ? displayName : "Perfil";
+      miniProfileHandle.textContent=isSignedIn ? "Sesión iniciada" : "Inicia sesión";
       const validKey=typeof avatarKey==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp)$/i.test(avatarKey);
-      if (validKey && SUPABASE_URL) {
-        const image = document.createElement("img");
-        image.src = `${SUPABASE_URL}/storage/v1/object/public/avatars/${encodeURIComponent(avatarKey)}`;
-        image.alt = "";
-        avatar.replaceChildren(image);
+      for (const avatar of document.querySelectorAll(".profile-avatar,.mini-profile-avatar")) {
+        avatar.replaceChildren();
+        avatar.textContent=hasProfile
+          ? displayName.split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase()
+          : "";
+        if (validKey && SUPABASE_URL) {
+          const image = document.createElement("img");
+          image.src = `${SUPABASE_URL}/storage/v1/object/public/avatars/${encodeURIComponent(avatarKey)}`;
+          image.alt = "";
+          avatar.replaceChildren(image);
+        }
       }
       profilePhotoKey = validKey ? avatarKey : "";
     }
@@ -1870,6 +1875,7 @@
       }
       signOut.hidden = false;
       openAccount.hidden = true;
+      setPublicProfile("", "");
       settingsSummary.textContent="Sesión iniciada. Tu correo permanece privado.";
       settingsAction.textContent="Cerrar sesión";
       settingsAction.dataset.settingsAction="sign-out";
@@ -1948,7 +1954,8 @@
         redirect_to_not_allowed:"La URL de retorno no está permitida en la configuración de Auth de Supabase.",
         provider_disabled:"El inicio con Google no está habilitado en la configuración de Supabase.",
         oauth_provider_not_supported:"El proveedor Google no está configurado en Supabase.",
-        session_storage_failed:"No se pudo guardar la sesión en este dispositivo. Revisa el almacenamiento del navegador.",
+        session_storage_failed:"No se pudo guardar el acceso en este dispositivo. Revisa el almacenamiento del navegador.",
+        pending_verification_storage_failed:"La cuenta se creó, pero no se pudo guardar la verificación en este dispositivo. Mantén esta pantalla abierta y confirma el correo.",
         auth_email_required:"Esta versión requiere una cuenta con correo electrónico.",
         oauth_verifier_missing:"No se pudo recuperar el inicio seguro de Google. Vuelve a intentarlo.",
         access_denied:"Se canceló el inicio de sesión con Google.",
@@ -1989,6 +1996,7 @@
       try {
         if (nextRefreshToken) localStorage.setItem(AUTH_REFRESH_TOKEN_KEY,nextRefreshToken);
         else localStorage.removeItem(AUTH_REFRESH_TOKEN_KEY);
+        if (nextAccessToken) localStorage.removeItem(AUTH_PENDING_VERIFICATION_KEY);
       } catch {
         accessToken = null;
         refreshToken = null;
@@ -1997,6 +2005,60 @@
         error.code = "session_storage_failed";
         throw error;
       }
+    }
+    function savePendingVerification(identity) {
+      const pending={identity,type:"signup"};
+      try {
+        localStorage.setItem(AUTH_PENDING_VERIFICATION_KEY,JSON.stringify(pending));
+      } catch {
+        const error=new Error("No se pudo guardar la verificación pendiente.");
+        error.code="pending_verification_storage_failed";
+        throw error;
+      }
+      verification=pending;
+      return pending;
+    }
+    function restorePendingVerification() {
+      let saved;
+      try {
+        saved=localStorage.getItem(AUTH_PENDING_VERIFICATION_KEY);
+      } catch {
+        const error=new Error("No se pudo leer la verificación pendiente.");
+        error.code="session_storage_failed";
+        throw error;
+      }
+      if (!saved) {
+        verification=null;
+        return null;
+      }
+      let pending;
+      try {
+        pending=JSON.parse(saved);
+      } catch {
+        try {
+          localStorage.removeItem(AUTH_PENDING_VERIFICATION_KEY);
+        } catch {
+          const error=new Error("No se pudo limpiar la verificación guardada.");
+          error.code="session_storage_failed";
+          throw error;
+        }
+        verification=null;
+        return null;
+      }
+      if (pending && pending.type==="signup" && typeof pending.identity==="string" &&
+          pending.identity.includes("@") && pending.identity.length<=320) {
+        verification=pending;
+        return pending;
+      }
+      try {
+        localStorage.removeItem(AUTH_PENDING_VERIFICATION_KEY);
+      } catch {
+        const error=new Error("No se pudo limpiar la verificación guardada.");
+        error.code="session_storage_failed";
+        throw error;
+      }
+      verification=null;
+      return null;
     }
     async function protectedRest(resource, method, body, prefer) {
       if (!accessToken) throw new Error("Inicia sesión para continuar.");
@@ -2316,6 +2378,12 @@
         await refreshAccountUser(null);
         return;
       }
+      let pendingVerification=null;
+      try {
+        pendingVerification=restorePendingVerification();
+      } catch (error) {
+        showToast(accountAuthErrorMessage(error));
+      }
       try {
         const hashParams = new URLSearchParams(location.hash.slice(1));
         const callbackParams = new URLSearchParams(location.search);
@@ -2343,6 +2411,14 @@
         showToast(accountAuthErrorMessage(error));
       }
       await restorePersistentSession();
+      if (!accessToken && pendingVerification) {
+        setAccountMode("verify");
+        document.getElementById("account-identity").value=pendingVerification.identity;
+        document.getElementById("account-otp").value="";
+        document.getElementById("account-status-message").textContent=
+          "Tu cuenta está creada, pero falta confirmar el correo. Introduce el código recibido para iniciar sesión; la sesión se guardará en este dispositivo.";
+        openOverlay("account-overlay");
+      }
     }
     function setAccountMode(mode) {
       accountMode = mode;
@@ -2356,11 +2432,18 @@
       document.getElementById("account-otp-field").hidden = !verify;
       document.getElementById("account-otp").required = verify;
       document.getElementById("resend-verification").hidden = !verify;
-      document.getElementById("switch-account-mode").hidden = verify;
+      const switchAccount=document.getElementById("switch-account-mode");
+      switchAccount.hidden=false;
       document.getElementById("google-auth-option").hidden = verify;
       document.getElementById("account-password").autocomplete = signup ? "new-password" : "current-password";
       document.getElementById("account-submit").textContent = signup ? "Crear cuenta" : verify ? "Verificar" : "Iniciar sesión";
-      document.getElementById("switch-account-mode").textContent = signup ? "Ya tengo una cuenta" : "Crear cuenta nueva";
+      switchAccount.textContent = signup
+        ? "Ya tengo una cuenta"
+        : verify
+          ? "Ya confirmé mi correo"
+          : verification
+            ? "Volver a verificar correo"
+            : "Crear cuenta nueva";
       document.getElementById("account-status-message").textContent = "";
     }
     function renderGroups() {
@@ -3096,9 +3179,28 @@
       }
       const close = event.target.closest("[data-close]");
       if (close) { closeOverlay(close.closest(".overlay")); return; }
-      if (event.target.closest("#open-account, [data-settings-action='open-account']")) { setAccountMode("signup"); openOverlay("account-overlay"); return; }
+      if (event.target.closest("#open-account, [data-settings-action='open-account']")) {
+        if (verification) {
+          setAccountMode("verify");
+          document.getElementById("account-identity").value=verification.identity;
+        } else {
+          setAccountMode("signup");
+        }
+        openOverlay("account-overlay");
+        return;
+      }
       if (event.target.closest("#switch-account-mode")) {
-        setAccountMode(accountMode === "signup" ? "login" : "signup");
+        const nextMode=accountMode==="signup"
+          ?"login"
+          :accountMode==="verify"
+            ?"login"
+            :verification
+              ?"verify"
+              :"signup";
+        setAccountMode(nextMode);
+        if (verification) {
+          document.getElementById("account-identity").value=verification.identity;
+        }
         return;
       }
       if (event.target.closest("#sign-out, [data-settings-action='sign-out']")) {
@@ -3449,7 +3551,8 @@
             verification={identity,type:"signup"};
             setAccountMode("verify");
             document.getElementById("account-identity").value=identity;
-            status.textContent="Revisa el correo de confirmación o introduce aquí el código recibido.";
+            savePendingVerification(identity);
+            status.textContent="Cuenta creada. Confirma el correo con el código recibido para iniciar sesión. Si cierras la app, podrás retomar la verificación aquí.";
           }
         } else if (accountMode==="verify") {
           if (!verification) throw new Error("No hay una verificación pendiente.");
