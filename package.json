@@ -1,0 +1,72 @@
+{
+  "name": "pertineo-prototype",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pertineo web, escritorio y Android con servidor local",
+  "main": "electron/main.cjs",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-dev.ps1",
+    "start": "npm run build:web && node --env-file=.env server.js",
+    "start:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:status": "supabase status",
+    "build:web": "node scripts/build-web.js",
+    "build:windows": "npm run build:web && electron-builder --win portable --x64 --publish never",
+    "build:android": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1",
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "test": "npm run build:web && node --test"
+  },
+  "build": {
+    "appId": "com.pertineo.app",
+    "productName": "Pertineo",
+    "icon": "pertineo-icon.ico",
+    "electronVersion": "45.5.0",
+    "electronDist": "www/node_modules/electron/dist",
+    "directories": {
+      "output": "dist/windows"
+    },
+    "files": [
+      "electron/**",
+      "server.js",
+      "index.html",
+      "native-auth.js",
+      "manifest.webmanifest",
+      "service-worker.js",
+      "pertineo-logo.png",
+      "firebase-client.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Pertineo-${version}-${arch}.${ext}"
+    }
+  },
+  "dependencies": {
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/core": "^8.6.3",
+    "@noble/hashes": "^1.8.0",
+    "firebase": "^13.4.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "firebase-tools": "^15.38.0",
+    "supabase": "^2.122.1"
+  }
+}
