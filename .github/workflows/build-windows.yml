@@ -1,0 +1,61 @@
+name: Compilar PERTINEO Windows Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - windows-desktop-edition
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+        with:
+          ref: windows-desktop-edition
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Configurar credenciales públicas de Supabase
+        shell: pwsh
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_ANON_KEY || vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SUPABASE_URL) -or [string]::IsNullOrWhiteSpace($env:SUPABASE_ANON_KEY)) {
+            Write-Error "Configura SUPABASE_URL y SUPABASE_ANON_KEY en Settings > Secrets and variables > Actions."
+            exit 1
+          }
+          $envContent = "SUPABASE_URL=`"$($env:SUPABASE_URL)`"`nSUPABASE_ANON_KEY=`"$($env:SUPABASE_ANON_KEY)`"`n"
+          [System.IO.File]::WriteAllText(".env", $envContent, [System.Text.UTF8Encoding]::new($false))
+
+      - name: Validar sintaxis Electron
+        run: |
+          node --check electron/main.cjs
+          node --check electron/preload.cjs
+          node --check server.js
+
+      - name: Ejecutar pruebas del proyecto
+        run: npm test
+
+      - name: Compilar instalador NSIS x64
+        run: npm run build:windows
+
+      - name: Publicar instalador como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: PERTINEO-Windows-x64
+          path: APPS/Windows/*.exe
+          if-no-files-found: error
+          retention-days: 30

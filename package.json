@@ -15,20 +15,20 @@
     "db:stop": "supabase stop",
     "db:status": "supabase status",
     "build:web": "node scripts/build-web.js",
-    "build:windows": "npm run build:web && electron-builder --win portable --x64 --publish never",
+    "build:windows": "npm run build:web && electron-builder --win nsis --x64 --publish never",
     "build:android": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1",
     "android:add": "cap add android",
     "android:sync": "cap sync android",
-    "test": "npm run build:web && node --test"
+    "test": "npm run build:web && node --test",
+    "build:windows:dir": "npm run build:web && electron-builder --dir --win --x64"
   },
   "build": {
     "appId": "com.pertineo.app",
     "productName": "Pertineo",
     "icon": "pertineo-icon.ico",
     "electronVersion": "45.5.0",
-    "electronDist": "www/node_modules/electron/dist",
     "directories": {
-      "output": "dist/windows"
+      "output": "APPS/Windows"
     },
     "files": [
       "electron/**",
@@ -39,18 +39,29 @@
       "service-worker.js",
       "pertineo-logo.png",
       "firebase-client.js",
-      "package.json"
+      "package.json",
+      "electron/preload.cjs"
     ],
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
         }
       ],
-      "artifactName": "Pertineo-${version}-${arch}.${ext}"
+      "artifactName": "PERTINEO-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PERTINEO",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
     }
   },
   "dependencies": {
