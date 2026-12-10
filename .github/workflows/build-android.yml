@@ -53,7 +53,7 @@ jobs:
 
       - name: Configurar servidor HTTPS de Pertineo
         run: |
-          node -e "const fs=require('fs'); const p='capacitor.config.json'; const c=JSON.parse(fs.readFileSync(p,'utf8')); c.server={...(c.server||{}),url:'https://pertineo-tghl.onrender.com',cleartext:false}; fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\n')"
+          node -e "const fs=require('fs'); const p='capacitor.config.json'; const c=JSON.parse(fs.readFileSync(p,'utf8')); c.server={...(c.server||{}),url:'https://www.pertineo.com',cleartext:false}; fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\n')"
 
       - name: Sincronizar Capacitor
         run: npx cap sync android
