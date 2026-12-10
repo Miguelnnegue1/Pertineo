@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow, dialog, shell, Tray, Menu, nativeImage, Notification } = require("electron");
+const { app, BrowserWindow, dialog, shell, Tray, Menu, nativeImage } = require("electron");
 const { createServer } = require("../server.js");
 
 const APP_ID = "com.pertineo.app";
@@ -192,7 +192,6 @@ if (!app.requestSingleInstanceLock()) {
       app.quit();
     });
     server.listen(port, "127.0.0.1", () => createWindow(port));
-    if (Notification.isSupported()) console.info("Notificaciones nativas disponibles.");
   }).catch(async error => {
     await dialog.showMessageBox({ type: "error", title: "No se pudo iniciar PERTINEO", message: error.message });
     isQuitting = true;
@@ -207,3 +206,5 @@ app.on("before-quit", () => {
   if (server && server.listening) server.close();
 });
 app.on("window-all-closed", () => {});
+
+app.on("session-end", () => { isQuitting = true; });
