@@ -16,3 +16,7 @@ android/local.properties
 # Instaladores compilados
 APPS/*.apk
 APPS/*.exe
+APPS/Windows/*.exe
+APPS/Windows/*.msix
+APPS/Windows/*.blockmap
+APPS/Windows/latest*.yml
