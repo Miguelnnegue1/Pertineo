@@ -152,7 +152,7 @@ test("live chat broadcasts only a refresh signal and renders messages read back 
   assert.match(html,/void loadLiveChat\(credentials\.streamId\)/);
   assert.match(html,/async function publishLiveChatMessage\(\)/);
   assert.doesNotMatch(html,/type:"pertineo-live-chat",message/);
-  assert.match(html,/liveChatHasLoaded\?true:false/);
+  assert.match(html,/appendLiveChatMessage\(message,liveChatHasLoaded\)/);
 });
 
 test("live stage requests require group membership, host approval and reserve at most eight guest places", async t => {
