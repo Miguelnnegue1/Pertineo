@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - windows-desktop-edition
+      - windows-build-current
 
 permissions:
   contents: read
@@ -13,10 +13,8 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - name: Descargar código
+      - name: Descargar código actualizado
         uses: actions/checkout@v4
-        with:
-          ref: windows-desktop-edition
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
@@ -30,15 +28,14 @@ jobs:
       - name: Configurar credenciales públicas de Supabase
         shell: pwsh
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_ANON_KEY || vars.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://ubrzwhldkxwafnpgvxsy.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_ANON_KEY || vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_8OPRTPwmxmFQPYrW29YT3A_jQRyb-2V' }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:SUPABASE_URL) -or [string]::IsNullOrWhiteSpace($env:SUPABASE_ANON_KEY)) {
-            Write-Error "Configura SUPABASE_URL y SUPABASE_ANON_KEY en Settings > Secrets and variables > Actions."
+            Write-Error "No se encontró la configuración pública de Supabase."
             exit 1
           }
-          $envContent = "SUPABASE_URL=`"$($env:SUPABASE_URL)`"`nSUPABASE_ANON_KEY=`"$($env:SUPABASE_ANON_KEY)`"`n"
-          [System.IO.File]::WriteAllText(".env", $envContent, [System.Text.UTF8Encoding]::new($false))
+          node -e "const fs=require('fs'); fs.writeFileSync('.env', 'SUPABASE_URL='+JSON.stringify(process.env.SUPABASE_URL)+'\\nSUPABASE_ANON_KEY='+JSON.stringify(process.env.SUPABASE_ANON_KEY)+'\\n', {encoding:'utf8'})"
 
       - name: Validar sintaxis Electron
         run: |
@@ -49,8 +46,20 @@ jobs:
       - name: Ejecutar pruebas del proyecto
         run: npm test
 
-      - name: Compilar instalador NSIS x64
+      - name: Compilar instalador Windows x64
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run build:windows
+
+      - name: Verificar instalador
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem -Path "APPS/Windows" -Filter "*.exe" -File
+          if (-not $installers -or $installers.Count -eq 0) {
+            Write-Error "Electron Builder no generó ningún instalador .exe."
+            exit 1
+          }
+          $installers | ForEach-Object { Write-Host "$($_.Name) - $([math]::Round($_.Length / 1MB, 2)) MB" }
 
       - name: Publicar instalador como artefacto
         uses: actions/upload-artifact@v4
