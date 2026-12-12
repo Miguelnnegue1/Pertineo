@@ -1,0 +1,117 @@
+name: Compilar PERTINEO Android Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android-release-candidate
+
+permissions:
+  contents: read
+
+jobs:
+  android-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+        with:
+          ref: android-release-candidate
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+          cache: npm
+
+      - name: Configurar Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configurar Android SDK API 36
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Configurar Supabase público para compilación
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://ubrzwhldkxwafnpgvxsy.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_ANON_KEY || vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_8OPRTPwmxmFQPYrW29YT3A_jQRyb-2V' }}
+        run: |
+          test -n "$SUPABASE_URL" && test -n "$SUPABASE_ANON_KEY"
+          printf 'SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > .env
+
+      - name: Ejecutar pruebas del proyecto
+        run: npm test
+
+      - name: Configurar URL HTTPS de producción para Android
+        env:
+          PERTINEO_APP_URL: ${{ vars.PERTINEO_APP_URL || 'https://pertineo-z9ol.onrender.com' }}
+        run: |
+          node -e 'const fs=require("fs"); const file="capacitor.config.json"; const c=JSON.parse(fs.readFileSync(file,"utf8")); const url=new URL(process.env.PERTINEO_APP_URL); if(url.protocol!=="https:") throw new Error("Se requiere HTTPS"); c.server={...(c.server||{}),url:url.origin,cleartext:false}; fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");'
+          npx cap sync android
+
+      - name: Preparar firma de publicación (opcional)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/android/upload-key.jks"
+            echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/upload-key.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_RELEASE_SIGNING=enabled" >> "$GITHUB_ENV"
+          else
+            echo "ANDROID_RELEASE_SIGNING=disabled" >> "$GITHUB_ENV"
+          fi
+
+      - name: Comprobar configuración de FCM
+        run: |
+          if [ -f android/app/google-services.json ]; then
+            echo "google-services.json is present."
+            echo "ANDROID_FCM_CONFIG=present" >> "$GITHUB_ENV"
+          else
+            echo "google-services.json is missing; native FCM cannot be initialized."
+            echo "ANDROID_FCM_CONFIG=missing" >> "$GITHUB_ENV"
+          fi
+
+      - name: Ejecutar comprobaciones y compilar APK/AAB
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        working-directory: android
+        run: |
+          bash ./gradlew testDebugUnitTest lintRelease assembleDebug assembleRelease bundleRelease
+
+      - name: Crear informe de preparación para publicación
+        run: |
+          {
+            echo "Pertineo Android release candidate"
+            echo "Application ID: com.pertineo.app"
+            echo "Target SDK: 36"
+            echo "Production backend: https://pertineo-z9ol.onrender.com"
+            echo "Server/database tests: passed if this workflow completed"
+            echo "Android Gradle tests and lint: passed if this workflow completed"
+            echo "Release signing: $ANDROID_RELEASE_SIGNING"
+            echo "Firebase google-services.json: $ANDROID_FCM_CONFIG"
+            echo "Native FCM bridge: not implemented in the current Android WebView shell"
+            echo "Web Push API: not supported by Android WebView"
+            echo "This report does not certify full device compatibility or store policy approval."
+          } > android-release-readiness.txt
+
+      - name: Publicar paquetes Android
+        uses: actions/upload-artifact@v4
+        with:
+          name: PERTINEO-Android-Release-Candidate
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+            android-release-readiness.txt
+          if-no-files-found: error
+          retention-days: 30
