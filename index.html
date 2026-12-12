@@ -1293,7 +1293,7 @@
       .live-room-modal{width:100%;max-width:none;min-height:100%;border-radius:0}
       .live-room-layout{grid-template-columns:1fr;min-height:0}
       .live-stage-wrap{padding:9px}
-      .live-video-stage{grid-template-columns:repeat(2,minmax(0,1fr));min-height:230px;max-height:52vh;padding:6px;gap:5px}
+      .live-video-stage{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(110px,auto);min-height:230px;height:52vh;max-height:52vh;overflow-y:auto;padding:6px;gap:5px}
       .live-video-tile{aspect-ratio:4/3}
       .live-video-name{font-size:9px}
       .live-stage-chat-overlay{left:8px;bottom:8px;max-width:86%}
@@ -1514,7 +1514,7 @@
       <p class="modal-intro">Retransmite en tiempo real para los miembros de uno de tus grupos.</p>
       <div class="form-field"><label for="live-start-group">Grupo</label><select id="live-start-group" required></select></div>
       <div class="form-field"><label for="live-start-title-input">Título del directo</label><input id="live-start-title-input" maxlength="80" required placeholder="¿De qué trata tu directo?"></div>
-      <p class="form-help">Solo los miembros del grupo podrán entrar. Tu cámara y micrófono se activarán al comenzar, después de conceder permiso.</p>
+      <p class="form-help">Solo los miembros de este grupo podrán ver el directo. Además del anfitrión, hasta 8 miembros podrán subir al escenario si el anfitrión acepta su solicitud o los invita. Cada participante debe permitir el uso de cámara y micrófono.</p>
       <div class="modal-actions"><button class="secondary-button" type="button" data-close>Cancelar</button><button class="primary-button" type="submit">Comenzar en directo</button></div>
     </form>
   </div>
@@ -3717,7 +3717,7 @@
       const leaveButton=document.getElementById("live-stage-leave");
       const statusText=document.getElementById("live-participant-request-status");
       if(requestButton) {
-        requestButton.hidden=liveRoomSession.isHost;
+        requestButton.hidden=liveRoomSession.isHost||(myStatus==="accepted"&&liveRoomSession.isSpeaker);
         requestButton.disabled=myStatus==="pending";
         requestButton.textContent=myStatus==="invited"?"Aceptar invitación y subir":myStatus==="accepted"&&!liveRoomSession.isSpeaker?"Activar cámara y micrófono":myStatus==="pending"?"Solicitud enviada":"Solicitar unirme al directo";
       }
