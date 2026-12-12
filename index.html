@@ -3829,7 +3829,7 @@
         await Promise.all([loadLiveChat(credentials.streamId),loadLiveParticipants(credentials.streamId)]);
         if(isHost) await loadLiveMembers(credentials.streamId);
         clearInterval(liveChatTimer);
-        liveChatTimer=setInterval(()=>loadLiveChat(credentials.streamId),2000);
+        liveChatTimer=setInterval(()=>loadLiveChat(credentials.streamId),10000);
         clearInterval(liveParticipantTimer);
         liveParticipantTimer=setInterval(()=>loadLiveParticipants(credentials.streamId),3000);
         clearInterval(liveHeartbeatTimer);
@@ -4013,10 +4013,11 @@
       } catch(error) { showToast(error.message||"No se pudo aceptar la invitación."); }
     });
     window.addEventListener("pagehide",()=>{
-      if (liveRoomSession?.isHost && accessToken) {
-        const body=JSON.stringify({streamId:liveRoomSession.streamId});
+      if (liveRoomSession && accessToken) {
+        const body=JSON.stringify({streamId:liveRoomSession.streamId,...(!liveRoomSession.isHost?{action:"leave"}:{})});
+        const endpoint=liveRoomSession.isHost?"/api/live-stream/end":"/api/live-stream/participant";
         try {
-          void fetch("/api/live-stream/end",{
+          void fetch(endpoint,{
             method:"POST",
             headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},
             body,
