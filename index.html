@@ -1626,6 +1626,7 @@
     let liveRoomSession = null;
     let liveChatTimer = null;
     let liveHeartbeatTimer = null;
+    let liveStreamRefreshTimer = null;
     let liveMicEnabled = true;
     let liveCameraEnabled = true;
     let replyToMessageId = null;
@@ -2678,7 +2679,13 @@
       const view=document.getElementById(`view-${page}`);
       document.querySelectorAll(".view").forEach(view => view.classList.remove("active"));
       if (view) view.classList.add("active");
-      if (page==="states") loadActiveLiveStreams().catch(()=>{});
+      if (page==="states") {
+        loadActiveLiveStreams().catch(()=>{});
+        if (!liveStreamRefreshTimer) liveStreamRefreshTimer=setInterval(()=>loadActiveLiveStreams().catch(()=>{}),20000);
+      } else {
+        clearInterval(liveStreamRefreshTimer);
+        liveStreamRefreshTimer=null;
+      }
       if (view && view!==previousView && !motionIsReduced() && typeof view.animate==="function") {
         const push=page==="group-detail"||page==="quiz";
         const chatPush=page==="group-detail";
