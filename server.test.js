@@ -20,6 +20,8 @@ const {
 const USER_ID = "7dc23d53-5fc4-4ea0-959e-763818ef245a";
 const OTHER_USER_ID = "a10712a9-9b77-4f4f-9f88-6c8ce34f2792";
 const GROUP_ID = "e87a4421-2db1-44ed-a20a-60382ab1bde2";
+const LIVE_STREAM_ID = "b9ac6cb1-0b7b-4b9e-9e03-b75a1b99d9c2";
+const UNRELATED_USER_ID = "ce8c10d1-f0a3-4f82-a01e-c9f07d4f7bd4";
 
 test("LiveKit URL validation requires a secure WSS endpoint", () => {
   assert.equal(validatedLiveKitUrl("wss://pertineo.livekit.cloud"), "wss://pertineo.livekit.cloud");
@@ -27,6 +29,75 @@ test("LiveKit URL validation requires a secure WSS endpoint", () => {
   assert.throws(() => validatedLiveKitUrl("https://example.com"), /WSS/);
   assert.throws(() => validatedLiveKitUrl("ws://livekit.example.com"), /WSS/);
   assert.throws(() => validatedLiveKitUrl("wss://user:pass@livekit.example.com"), /WSS/);
+});
+
+test("group live stream host can publish, group member can only watch, and outsiders are denied", async t => {
+  const provider={otherUserIsMember:true};
+  const supabase=supabaseMockServer(provider);
+  const supabaseUrl=await listen(supabase.server);
+  const app=await createServer({
+    supabaseUrl,
+    supabaseAnonKey:"mock-public-anon-key",
+    livekitUrl:"wss://pertineo-test.livekit.cloud",
+    livekitApiKey:"pertineo-test-api-key",
+    livekitApiSecret:"test-livekit-secret-that-is-long-enough-123456"
+  });
+  const appUrl=await listen(app);
+  t.after(async()=>{await close(app);await close(supabase.server);});
+
+  const started=await fetch(`${appUrl}/api/live-stream/start`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({groupId:GROUP_ID,title:"Directo de prueba"})
+  });
+  assert.equal(started.status,201);
+  const host=await started.json();
+  assert.equal(host.liveKitUrl,"wss://pertineo-test.livekit.cloud");
+  assert.equal(host.isHost,true);
+  const decode=token=>JSON.parse(Buffer.from(token.split(".")[1],"base64url").toString("utf8"));
+  const hostClaims=decode(host.token);
+  assert.equal(hostClaims.video.canPublish,true);
+  assert.equal(hostClaims.video.canPublishData,true);
+
+  const joined=await fetch(`${appUrl}/api/live-stream/join`,{
+    method:"POST",headers:apiHeaders(appUrl,"other-valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId})
+  });
+  assert.equal(joined.status,200);
+  const viewer=await joined.json();
+  assert.equal(viewer.isHost,false);
+  const viewerClaims=decode(viewer.token);
+  assert.equal(viewerClaims.video.canPublish,false);
+  assert.equal(viewerClaims.video.canPublishData,false);
+  assert.equal(viewerClaims.video.canSubscribe,true);
+
+  const outsider=await fetch(`${appUrl}/api/live-stream/join`,{
+    method:"POST",headers:apiHeaders(appUrl,"unrelated-valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId})
+  });
+  assert.equal(outsider.status,403);
+
+  const comment=await fetch(`${appUrl}/api/live-stream/chat`,{
+    method:"POST",headers:apiHeaders(appUrl,"other-valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId,action:"send",type:"comment",content:"¡En directo!"})
+  });
+  assert.equal(comment.status,201);
+  const chat=await fetch(`${appUrl}/api/live-stream/chat`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId,action:"list"})
+  });
+  assert.equal(chat.status,200);
+  assert.equal((await chat.json()).length,1);
+
+  const ended=await fetch(`${appUrl}/api/live-stream/end`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId})
+  });
+  assert.equal(ended.status,200);
+  const rejoin=await fetch(`${appUrl}/api/live-stream/join`,{
+    method:"POST",headers:apiHeaders(appUrl,"other-valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId})
+  });
+  assert.equal(rejoin.status,404);
 });
 
 test("group live-stream API remains disabled until LiveKit server credentials are configured", async t => {
@@ -101,6 +172,9 @@ async function readBody(request) {
 }
 
 function supabaseMockServer(provider) {
+  provider = provider || {};
+  provider.liveStreams = provider.liveStreams || [];
+  provider.liveChat = provider.liveChat || [];
   const savedQuizzes = [];
   const uploads = [];
   const pushSubscriptions = [];
@@ -119,6 +193,18 @@ function supabaseMockServer(provider) {
         response.end(JSON.stringify({
           id:USER_ID,aud:"authenticated",role:"authenticated",
           email:"private@example.invalid"
+        }));
+      } else if (request.headers.authorization === "Bearer other-valid-session-token-long") {
+        response.writeHead(200, {"Content-Type":"application/json"});
+        response.end(JSON.stringify({
+          id:OTHER_USER_ID,aud:"authenticated",role:"authenticated",
+          email_confirmed_at:"2026-01-01T00:00:00Z",email:"other@example.invalid"
+        }));
+      } else if (request.headers.authorization === "Bearer unrelated-valid-session-token-long") {
+        response.writeHead(200, {"Content-Type":"application/json"});
+        response.end(JSON.stringify({
+          id:UNRELATED_USER_ID,aud:"authenticated",role:"authenticated",
+          email_confirmed_at:"2026-01-01T00:00:00Z",email:"unrelated@example.invalid"
         }));
       } else if (request.headers.authorization === "Bearer phone-only-session-token") {
         response.writeHead(200, {"Content-Type":"application/json"});
@@ -141,10 +227,64 @@ function supabaseMockServer(provider) {
       return;
     }
     if (url.pathname === "/rest/v1/group_memberships") {
-      const member = url.searchParams.get("user_id") === `eq.${USER_ID}` &&
-        url.searchParams.get("group_id") === `eq.${GROUP_ID}`;
+      const requestedUser=url.searchParams.get("user_id")?.replace(/^eq\./,"");
+      const requestedGroup=url.searchParams.get("group_id")?.replace(/^eq\./,"");
+      const member = (requestedUser===USER_ID || (provider?.otherUserIsMember===true && requestedUser===OTHER_USER_ID)) &&
+        (!requestedGroup || requestedGroup===GROUP_ID);
       response.writeHead(200, {"Content-Type":"application/json"});
       response.end(JSON.stringify(member ? [{group_id:GROUP_ID}] : []));
+      return;
+    }
+    if (url.pathname === "/rest/v1/rpc/expire_stale_group_live_streams" && request.method === "POST") {
+      response.writeHead(200, {"Content-Type":"application/json"});
+      response.end("0");
+      return;
+    }
+    if (url.pathname === "/rest/v1/group_live_streams") {
+      if (request.method === "GET") {
+        const id=url.searchParams.get("id")?.replace(/^eq\./,"");
+        const group=url.searchParams.get("group_id")?.replace(/^eq\./,"");
+        const status=url.searchParams.get("status")?.replace(/^eq\./,"");
+        const rows=(provider?.liveStreams||[]).filter(row=>
+          (!id||row.id===id) && (!group||row.group_id===group) && (!status||row.status===status)
+        );
+        response.writeHead(200, {"Content-Type":"application/json"});
+        response.end(JSON.stringify(rows));
+        return;
+      }
+      if (request.method === "POST") {
+        const body=await readBody(request);
+        const row={
+          id:LIVE_STREAM_ID,started_at:new Date().toISOString(),ended_at:null,
+          ...body
+        };
+        provider.liveStreams.push(row);
+        response.writeHead(201, {"Content-Type":"application/json"});
+        response.end(JSON.stringify([row]));
+        return;
+      }
+      if (request.method === "PATCH") {
+        const id=url.searchParams.get("id")?.replace(/^eq\./,"");
+        const row=provider.liveStreams.find(item=>item.id===id);
+        if (row) Object.assign(row,await readBody(request));
+        response.writeHead(204);
+        response.end();
+        return;
+      }
+    }
+    if (url.pathname === "/rest/v1/group_live_chat" && request.method === "POST") {
+      const body=await readBody(request);
+      const row={id:"add39c5e-2b9c-4c1f-99b7-b401be112a21",created_at:new Date().toISOString(),username:body.author_id===USER_ID?"Usuario":"Miembro",...body};
+      provider.liveChat.push(row);
+      response.writeHead(201, {"Content-Type":"application/json"});
+      response.end(JSON.stringify([row]));
+      return;
+    }
+    if (url.pathname === "/rest/v1/rpc/read_group_live_chat" && request.method === "POST") {
+      const body=await readBody(request);
+      const rows=provider.liveChat.filter(row=>row.stream_id===body.p_stream_id).slice(-60);
+      response.writeHead(200, {"Content-Type":"application/json"});
+      response.end(JSON.stringify(rows));
       return;
     }
     if (url.pathname === "/rest/v1/push_subscriptions" && request.method === "POST") {
