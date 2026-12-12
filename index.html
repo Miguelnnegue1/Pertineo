@@ -1676,6 +1676,9 @@
     let liveParticipantsData = [];
     let liveMembersData = [];
     const liveChatMessageIds = new Set();
+    const liveDataSignalTimes = new Map();
+    let liveChatHasLoaded = false;
+    let liveChatRefreshPending = false;
     let liveMicEnabled = true;
     let liveCameraEnabled = true;
     let replyToMessageId = null;
@@ -3656,13 +3659,16 @@
       if (!liveRoomSession || liveRoomSession.streamId!==streamId) return;
       try {
         const messages=await localApi("/api/live-stream/chat",{action:"list",streamId});
-        (Array.isArray(messages)?messages:[]).forEach(message=>appendLiveChatMessage(message,false));
+        (Array.isArray(messages)?messages:[]).forEach(message=>appendLiveChatMessage(message,liveChatHasLoaded));
+        liveChatHasLoaded=true;
       } catch {}
     }
-    async function publishLiveChatMessage(message) {
+    async function publishLiveChatMessage() {
       if (!liveRoomSession?.room?.localParticipant?.publishData) return;
       try {
-        const payload=new TextEncoder().encode(JSON.stringify({type:"pertineo-live-chat",message}));
+        // This is only a wake-up signal. The actual comment/reaction is fetched
+        // from the server after its membership checks and database validation.
+        const payload=new TextEncoder().encode(JSON.stringify({type:"pertineo-live-chat-update"}));
         await liveRoomSession.room.localParticipant.publishData(payload,{reliable:true,topic:"pertineo-live-chat"});
       } catch {}
     }
@@ -3768,6 +3774,9 @@
       liveParticipantsData=[];
       liveMembersData=[];
       liveChatMessageIds.clear();
+      liveDataSignalTimes.clear();
+      liveChatHasLoaded=false;
+      liveChatRefreshPending=false;
       liveRoomSession={room,streamId:credentials.streamId,groupId:credentials.groupId,isHost,isSpeaker,title:credentials.title};
       document.getElementById("live-room-title").textContent=credentials.title||"Directo de grupo";
       const group=getGroup(credentials.groupId);
@@ -3798,9 +3807,20 @@
       });
       room.on(livekit.RoomEvent.DataReceived,(payload,participant,kind,topic)=>{
         if(topic&&topic!=="pertineo-live-chat") return;
+        const identity=participant?.identity;
+        if(!identity||identity===room.localParticipant.identity) return;
+        const now=Date.now();
+        if(now-(liveDataSignalTimes.get(identity)||0)<1000) return;
+        liveDataSignalTimes.set(identity,now);
         try {
           const packet=JSON.parse(new TextDecoder().decode(payload));
-          if(packet?.type==="pertineo-live-chat"&&packet.message) appendLiveChatMessage(packet.message,true);
+          if(packet?.type!=="pertineo-live-chat-update"||liveChatRefreshPending) return;
+          liveChatRefreshPending=true;
+          window.setTimeout(()=>{
+            if(liveRoomSession?.streamId===credentials.streamId) {
+              void loadLiveChat(credentials.streamId).finally(()=>{liveChatRefreshPending=false;});
+            } else liveChatRefreshPending=false;
+          },180);
         } catch {}
       });
       room.on(livekit.RoomEvent.Disconnected,()=>{
@@ -3988,7 +4008,7 @@
         const message=await localApi("/api/live-stream/chat",{action:"send",streamId:liveRoomSession.streamId,type:"comment",content});
         appendLiveChatMessage(message,true);
         input.value="";
-        await publishLiveChatMessage(message);
+        await publishLiveChatMessage();
       } catch(error) { showToast(error.message||"No se pudo enviar el comentario."); }
     });
     document.querySelectorAll("[data-live-reaction]").forEach(button=>{
@@ -3997,7 +4017,7 @@
         try {
           const message=await localApi("/api/live-stream/chat",{action:"send",streamId:liveRoomSession.streamId,type:"reaction",content:button.dataset.liveReaction});
           appendLiveChatMessage(message,true);
-          await publishLiveChatMessage(message);
+          await publishLiveChatMessage();
         } catch(error) { showToast(error.message||"No se pudo enviar la reacción."); }
       });
     });
