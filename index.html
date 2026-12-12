@@ -1240,14 +1240,39 @@
     .live-leave-button{border:1px solid var(--border);border-radius:9px;padding:8px 11px;background:var(--surface-soft);color:var(--text-primary);font-size:11px;font-weight:750}
     .live-room-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(270px,.8fr);min-height:480px;background:var(--background)}
     .live-stage-wrap{display:flex;flex-direction:column;min-width:0;padding:14px;gap:12px}
-    .live-video-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:360px;overflow:hidden;border-radius:13px;background:#070a08}
-    .live-stage-placeholder{color:#d5ddd7;font-size:12px;text-align:center;padding:24px}
-    .live-video-track{width:100%;height:100%;max-height:65vh;object-fit:contain;background:#070a08}
-    .live-video-track.is-local{outline:2px solid var(--amber);outline-offset:-2px}
+    .live-video-stage{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:8px;min-height:360px;overflow:hidden;border-radius:13px;padding:9px;background:#070a08}
+    .live-stage-placeholder{grid-column:1/-1;align-self:center;justify-self:center;color:#d5ddd7;font-size:12px;text-align:center;padding:24px}
+    .live-video-tile{position:relative;min-width:0;aspect-ratio:16/10;overflow:hidden;border:1px solid rgba(255,255,255,.13);border-radius:11px;background:radial-gradient(circle at 50% 35%,#29332d,#080b09 75%)}
+    .live-video-content{position:absolute;inset:0;display:grid;place-items:center}
+    .live-video-content video{width:100%;height:100%;object-fit:cover;background:#070a08}
+    .live-video-avatar{display:grid;place-items:center;width:52px;height:52px;border:1px solid rgba(255,255,255,.3);border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:17px;font-weight:800}
+    .live-video-name{position:absolute;right:7px;bottom:7px;left:7px;overflow:hidden;padding:5px 8px;border-radius:7px;background:rgba(0,0,0,.68);color:#fff;font-size:10px;font-weight:750;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+    .live-video-tile.is-local{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
+    .live-stage-chat-overlay{position:absolute;z-index:3;left:12px;bottom:12px;display:flex;flex-direction:column;align-items:flex-start;gap:7px;max-width:min(80%,520px);pointer-events:none}
+    .live-stage-chat-bubble{max-width:100%;padding:8px 11px;border:1px solid rgba(255,255,255,.1);border-radius:13px;background:rgba(14,18,15,.76);color:#fff;font-size:11px;line-height:1.4;overflow-wrap:anywhere;backdrop-filter:blur(8px);animation:liveCommentIn .22s ease-out both}
+    .live-stage-chat-bubble strong{margin-right:5px;color:#d8f56a}
+    .live-stage-chat-bubble.reaction{font-size:16px}
+    .live-stage-floating-reactions{position:absolute;z-index:4;right:18px;bottom:20px;display:flex;align-items:flex-end;gap:8px;pointer-events:none}
+    .live-stage-floating-reaction{font-size:28px;filter:drop-shadow(0 3px 4px #000);animation:liveReactionFloat 2.1s ease-out forwards}
+    @keyframes liveCommentIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes liveReactionFloat{0%{opacity:0;transform:translateY(16px) scale(.7)}15%{opacity:1}100%{opacity:0;transform:translateY(-125px) translateX(12px) scale(1.25)}}
     .live-audio-bin{display:none}
-    .live-room-controls{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}
-    .live-room-controls button{border:1px solid var(--border);border-radius:9px;padding:10px 13px;background:var(--surface);color:var(--text-primary);font-size:11px;font-weight:700}
+    .live-room-controls{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
+    .live-room-controls button,.live-invite-row select{border:1px solid var(--border);border-radius:9px;padding:10px 11px;background:var(--surface);color:var(--text-primary);font-size:10px;font-weight:700}
     .live-room-controls .live-end-button{border-color:rgba(255,77,97,.35);background:rgba(255,77,97,.1);color:#e54a5c}
+    .live-stage-manager{display:grid;gap:10px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+    .live-stage-manager[hidden]{display:none}
+    .live-stage-manager-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+    .live-stage-manager-heading strong{font-size:11px}
+    .live-stage-manager-heading span{color:var(--text-secondary);font-size:10px}
+    .live-pending-requests{display:grid;gap:7px}
+    .live-pending-request{display:flex;align-items:center;gap:8px;padding:8px;border-radius:9px;background:var(--surface-soft)}
+    .live-pending-request strong{flex:1;min-width:0;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .live-pending-request button,.live-invite-row button{border:0;border-radius:8px;padding:7px 9px;background:var(--amber);color:var(--navy);font-size:9px;font-weight:850}
+    .live-pending-request button.reject{background:var(--surface);border:1px solid var(--border);color:var(--text-primary)}
+    .live-invite-row{display:flex;gap:7px}
+    .live-invite-row select{flex:1;min-width:0}
+    .live-participant-request-status{color:var(--text-secondary);font-size:10px;text-align:center}
     .live-chat-panel{display:flex;flex-direction:column;min-width:0;max-height:560px;border-left:1px solid var(--border);background:var(--surface)}
     .live-chat-title{display:grid;gap:4px;padding:16px;border-bottom:1px solid var(--border)}
     .live-chat-title strong{font-size:13px}
@@ -1268,9 +1293,13 @@
       .live-room-modal{width:100%;max-width:none;min-height:100%;border-radius:0}
       .live-room-layout{grid-template-columns:1fr;min-height:0}
       .live-stage-wrap{padding:9px}
-      .live-video-stage{min-height:260px;max-height:52vh}
-      .live-video-track{max-height:52vh}
+      .live-video-stage{grid-template-columns:repeat(2,minmax(0,1fr));min-height:230px;max-height:52vh;padding:6px;gap:5px}
+      .live-video-tile{aspect-ratio:4/3}
+      .live-video-name{font-size:9px}
+      .live-stage-chat-overlay{left:8px;bottom:8px;max-width:86%}
+      .live-stage-chat-bubble{font-size:10px;padding:7px 9px}
       .live-chat-panel{max-height:36vh;border-left:0;border-top:1px solid var(--border)}
+      .live-invite-row{flex-direction:column}
       .live-chat-messages{min-height:105px;max-height:140px;padding:10px}
       .live-room-header{gap:8px;padding:12px 10px}
       .live-room-heading{gap:8px}
@@ -1502,13 +1531,29 @@
       </div>
       <div class="live-room-layout">
         <div class="live-stage-wrap">
-          <div class="live-video-stage" id="live-video-stage"><div class="live-stage-placeholder">Conectando al directo…</div></div>
+          <div class="live-video-stage" id="live-video-stage">
+            <div class="live-stage-placeholder">Conectando al directo…</div>
+            <div class="live-stage-chat-overlay" id="live-stage-chat-overlay" aria-live="polite"></div>
+            <div class="live-stage-floating-reactions" id="live-stage-floating-reactions" aria-hidden="true"></div>
+          </div>
           <div class="live-audio-bin" id="live-audio-bin"></div>
           <div class="live-room-controls">
             <button type="button" id="live-mic-toggle" hidden>Silenciar micrófono</button>
             <button type="button" id="live-camera-toggle" hidden>Apagar cámara</button>
+            <button type="button" id="live-stage-leave" hidden>Dejar de participar</button>
+            <button type="button" id="live-request-stage" hidden>Solicitar unirme al directo</button>
+            <button type="button" id="live-decline-invite" hidden>Rechazar invitación</button>
             <button type="button" id="live-end-button" class="live-end-button" hidden>Finalizar directo</button>
           </div>
+          <div class="live-stage-manager" id="live-stage-manager" hidden>
+            <div class="live-stage-manager-heading"><strong>Escenario del directo</strong><span id="live-speaker-count">1 de 9 participantes</span></div>
+            <div class="live-pending-requests" id="live-pending-requests"></div>
+            <div class="live-invite-row">
+              <select id="live-invite-select" aria-label="Selecciona un miembro del grupo"><option value="">Invitar a un miembro del grupo…</option></select>
+              <button type="button" id="live-invite-send">Invitar</button>
+            </div>
+          </div>
+          <p class="live-participant-request-status" id="live-participant-request-status" hidden></p>
         </div>
         <aside class="live-chat-panel">
           <div class="live-chat-title"><strong>Chat en directo</strong><span>Respeta a los demás miembros</span></div>
