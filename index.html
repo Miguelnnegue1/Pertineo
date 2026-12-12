@@ -4348,7 +4348,12 @@
         if (accountMode==="signup") {
           const credentials={password,data:{username:document.getElementById("account-username").value.trim()}};
           result=await supabaseAuth(`signup?redirect_to=${encodeURIComponent(getAuthRedirectTo())}`,{...credentials,email:identity});
-          if (result.access_token) {
+          const existingAccount=result.user && Array.isArray(result.user.identities) && result.user.identities.length===0;
+          if (!result.access_token && existingAccount) {
+            setAccountMode("login");
+            document.getElementById("account-identity").value=identity;
+            status.textContent="Este correo ya tiene una cuenta. No se ha enviado un nuevo código de registro. Inicia sesión con Google o con la contraseña que ya configuraste.";
+          } else if (result.access_token) {
             setSession(result);
             await refreshAccountUser(result.user);
             closeOverlay(document.getElementById("account-overlay"));
