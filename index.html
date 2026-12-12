@@ -3523,8 +3523,10 @@
     }
     async function openLiveRoom(credentials) {
       if (!window.LivekitClient || !window.LivekitClient.Room) {
-        showToast("No se pudo cargar el reproductor LiveKit. Comprueba tu conexión e inténtalo de nuevo.");
-        return;
+        if (credentials.isHost) {
+          await localApi("/api/live-stream/end",{streamId:credentials.streamId}).catch(()=>{});
+        }
+        throw new Error("No se pudo cargar el reproductor LiveKit. Comprueba tu conexión e inténtalo de nuevo.");
       }
       if (liveRoomSession) await leaveLiveRoom(false);
       const livekit=window.LivekitClient;
@@ -3576,10 +3578,18 @@
           liveHeartbeatTimer=setInterval(()=>localApi("/api/live-stream/heartbeat",{streamId:credentials.streamId}).catch(()=>{}),20000);
         }
       } catch (error) {
-        await room.disconnect().catch(()=>{});
+        const failedSession=liveRoomSession;
         liveRoomSession=null;
+        clearInterval(liveChatTimer);
+        clearInterval(liveHeartbeatTimer);
+        liveChatTimer=null;
+        liveHeartbeatTimer=null;
+        if (isHost && failedSession) {
+          await localApi("/api/live-stream/end",{streamId:credentials.streamId}).catch(()=>{});
+        }
+        await room.disconnect().catch(()=>{});
         closeOverlay(document.getElementById("live-viewer-overlay"));
-        showToast(error.message||"No se pudo conectar al directo. Revisa cámara, micrófono y conexión.");
+        throw error;
       }
     }
     async function startGroupLiveStream(groupId,title) {
