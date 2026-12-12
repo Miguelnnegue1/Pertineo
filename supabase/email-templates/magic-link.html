@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es">
+  <body style="margin:0;padding:32px 16px;background:#f4f6f4;font-family:Arial,sans-serif;color:#17211b">
+    <main style="max-width:520px;margin:0 auto;padding:32px;background:#ffffff;border-radius:16px">
+      <h1 style="margin:0 0 16px;font-size:24px">Tu código de acceso a PERTINEO</h1>
+      <p style="font-size:15px;line-height:1.6">Introduce este código en la pantalla de inicio de sesión:</p>
+      <p style="margin:24px 0;padding:18px;text-align:center;background:#f1f5f2;border-radius:12px;font-size:32px;font-weight:700;letter-spacing:8px;color:#075e54">{{ .Token }}</p>
+      <p style="font-size:14px;line-height:1.6">También puedes iniciar sesión directamente desde este enlace:</p>
+      <p style="margin:24px 0"><a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 20px;border-radius:10px;background:#008069;color:#ffffff;text-decoration:none;font-weight:700">Entrar en PERTINEO</a></p>
+      <p style="font-size:12px;line-height:1.6;color:#667781">Este código es de un solo uso. Si no has solicitado iniciar sesión, ignora este mensaje.</p>
+    </main>
+  </body>
+</html>
