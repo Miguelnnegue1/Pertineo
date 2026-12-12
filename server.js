@@ -14,7 +14,6 @@ const MAX_TRANSLATION_CHARACTERS = 15000;
 const SIGNED_MEDIA_SECONDS = 90;
 const MAX_REFERENCE_LENGTH = 12000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const rateWindows = new Map();
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -335,6 +334,7 @@ async function generateQuestions({ topic, category, reference }, config) {
 }
 
 function createRateLimiter() {
+  const rateWindows = new Map();
   return (key, limit, now = Date.now()) => {
     let window = rateWindows.get(key);
     if (!window || now - window.start >= 60000) {
@@ -601,7 +601,7 @@ async function createServer(options = {}) {
     try {
       if (pathname.startsWith("/api/")) {
         const ip = request.socket.remoteAddress || "unknown";
-        allowRequest(`ip:${ip}`, 45);
+        allowRequest(`ip:${ip}`, 240);
         assertSameOrigin(request);
         if (pathname === "/api/push/config") {
           if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
