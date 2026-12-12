@@ -2,6 +2,7 @@ services:
   - type: web
     name: pertineo
     runtime: node
+    region: frankfurt
     plan: free
     buildCommand: npm ci
     startCommand: node server.js
