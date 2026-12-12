@@ -38,9 +38,11 @@ jobs:
         run: npm ci
 
       - name: Verificar credenciales públicas de Supabase
+        # These are the project's public client values (not service-role credentials).
+        # GitHub secrets/vars can override them for other deployment environments.
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_ANON_KEY || vars.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://ubrzwhldkxwafnpgvxsy.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_ANON_KEY || vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_8OPRTPwmxmFQPYrW29YT3A_jQRyb-2V' }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "::error::Configura SUPABASE_URL y SUPABASE_ANON_KEY en Settings > Secrets and variables > Actions."
