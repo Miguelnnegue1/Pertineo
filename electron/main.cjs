@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow, dialog, shell, Tray, Menu, nativeImage } = require("electron");
+const { app, BrowserWindow, dialog, shell, Tray, Menu, nativeImage, session } = require("electron");
 const { createServer } = require("../server.js");
 
 const APP_ID = "com.pertineo.app";
@@ -178,6 +178,16 @@ if (!app.requestSingleInstanceLock()) {
     app.setAppUserModelId(APP_ID);
     registerProtocol();
     loadEnvironmentFile();
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+      let origin = "";
+      try { origin = new URL(webContents.getURL()).origin; } catch {}
+      const allowedOrigin = origin === "http://127.0.0.1:3100" || origin === "http://localhost:3100";
+      callback(allowedOrigin && permission === "media");
+    });
+    session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+      const allowedOrigin = requestingOrigin === "http://127.0.0.1:3100" || requestingOrigin === "http://localhost:3100";
+      return allowedOrigin && permission === "media";
+    });
     createTray();
     const port = Number(process.env.DESKTOP_PORT || 3100);
     server = await createServer();
