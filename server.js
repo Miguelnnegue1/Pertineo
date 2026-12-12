@@ -505,7 +505,7 @@ function createLiveKitAccessToken(config, userId, roomName, options = {}) {
       roomJoin: true,
       canPublish: options.canPublish === true,
       canSubscribe: true,
-      canPublishData: true
+      canPublishData: options.canPublish === true
     }
   });
   const unsigned = header + "." + payload;
