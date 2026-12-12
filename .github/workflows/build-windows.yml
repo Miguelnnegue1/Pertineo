@@ -35,7 +35,8 @@ jobs:
             Write-Error "No se encontró la configuración pública de Supabase."
             exit 1
           }
-          node -e "const fs=require('fs'); fs.writeFileSync('.env', 'SUPABASE_URL='+JSON.stringify(process.env.SUPABASE_URL)+'\\nSUPABASE_ANON_KEY='+JSON.stringify(process.env.SUPABASE_ANON_KEY)+'\\n', {encoding:'utf8'})"
+          $envContent = "SUPABASE_URL=`"$($env:SUPABASE_URL)`"`r`nSUPABASE_ANON_KEY=`"$($env:SUPABASE_ANON_KEY)`"`r`n"
+          [System.IO.File]::WriteAllText(".env", $envContent, [System.Text.UTF8Encoding]::new($false))
 
       - name: Validar sintaxis Electron
         run: |
