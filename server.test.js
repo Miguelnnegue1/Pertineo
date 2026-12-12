@@ -538,6 +538,12 @@ test("push subscriptions are owner-bound, validate provider endpoints, and dispa
   const appUrl=await listen(app);
   t.after(async()=>{await close(app);await close(supabase.server);});
 
+  const liveStreams=await fetch(`${appUrl}/api/live-streams/active`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),body:"{}"
+  });
+  assert.equal(liveStreams.status,200);
+  assert.deepEqual(await liveStreams.json(),[]);
+
   const config=await fetch(`${appUrl}/api/push/config`,{
     method:"POST",headers:apiHeaders(appUrl),body:"{}"
   });
