@@ -3376,8 +3376,6 @@
       if (openGroupButton) { openGroup(openGroupButton.dataset.openGroup); return; }
       const filter = event.target.closest("[data-filter]");
       if (filter) { activeFilter=filter.dataset.filter; document.querySelectorAll(".filter-chip").forEach(chip=>chip.classList.toggle("selected",chip===filter)); renderGroups(); return; }
-      const liveJoinButton=event.target.closest("[data-join-live]");
-      if (liveJoinButton) { joinGroupLiveStream(liveJoinButton.dataset.joinLive); return; }
       const story = event.target.closest("[data-status-index]");
       if (story) { statusIndex=Number(story.dataset.statusIndex); navTo("states"); return; }
       if (event.target.closest("[data-add-story]")) {
@@ -3535,6 +3533,7 @@
       document.getElementById("live-mic-toggle").hidden=!isHost;
       document.getElementById("live-camera-toggle").hidden=!isHost;
       document.getElementById("live-end-button").hidden=!isHost;
+      document.getElementById("live-leave").textContent=isHost?"Finalizar y salir":"Salir";
       openOverlay("live-viewer-overlay");
       room.on(livekit.RoomEvent.TrackSubscribed,(track,publication,participant)=>attachLiveTrack(track,participant,false));
       room.on(livekit.RoomEvent.TrackUnsubscribed,(track)=>track.detach());
@@ -3638,7 +3637,7 @@
         showToast(error.message||"No se pudo iniciar el directo.");
       } finally { button.disabled=false; }
     });
-    document.getElementById("live-leave").addEventListener("click",()=>leaveLiveRoom(false));
+    document.getElementById("live-leave").addEventListener("click",()=>leaveLiveRoom(Boolean(liveRoomSession?.isHost)));
     document.getElementById("live-end-button").addEventListener("click",()=>leaveLiveRoom(true));
     document.getElementById("live-mic-toggle").addEventListener("click",async()=>{
       if (!liveRoomSession?.isHost) return;
@@ -3682,10 +3681,16 @@
       if (button) joinGroupLiveStream(button.dataset.joinLive);
     });
     window.addEventListener("pagehide",()=>{
-      if (liveRoomSession?.isHost) {
+      if (liveRoomSession?.isHost && accessToken) {
         const body=JSON.stringify({streamId:liveRoomSession.streamId});
         try {
-          navigator.sendBeacon("/api/live-stream/end",new Blob([body],{type:"application/json"}));
+          void fetch("/api/live-stream/end",{
+            method:"POST",
+            headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},
+            body,
+            keepalive:true,
+            cache:"no-store"
+          }).catch(()=>{});
         } catch {}
       }
       if (liveRoomSession?.room) liveRoomSession.room.disconnect().catch(()=>{});
