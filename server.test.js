@@ -67,7 +67,7 @@ test("group live stream host can publish, group member can only watch, and outsi
   assert.equal(viewer.isHost,false);
   const viewerClaims=decode(viewer.token);
   assert.equal(viewerClaims.video.canPublish,false);
-  assert.equal(viewerClaims.video.canPublishData,false);
+  assert.equal(viewerClaims.video.canPublishData,true,"los espectadores publican datos del chat, pero no audio ni vídeo");
   assert.equal(viewerClaims.video.canSubscribe,true);
 
   const outsider=await fetch(`${appUrl}/api/live-stream/join`,{
@@ -145,6 +145,76 @@ test("LiveKit access tokens grant publishing only to the host and sign valid JWT
   assert.ok(host.exp > Math.floor(Date.now()/1000));
 });
 
+test("live stage requests require group membership, host approval and reserve at most eight guest places", async t => {
+  const inviteeId="ce8c10d1-f0a3-4f82-a01e-c9f07d4f7bd4";
+  const provider={otherUserIsMember:true,extraMembers:[inviteeId]};
+  const supabase=supabaseMockServer(provider);
+  const supabaseUrl=await listen(supabase.server);
+  const app=await createServer({
+    supabaseUrl,supabaseAnonKey:"mock-public-anon-key",
+    livekitUrl:"wss://pertineo-test.livekit.cloud",
+    livekitApiKey:"pertineo-test-api-key",
+    livekitApiSecret:"test-livekit-secret-that-is-long-enough-123456"
+  });
+  const appUrl=await listen(app);
+  t.after(async()=>{await close(app);await close(supabase.server);});
+  const started=await fetch(`${appUrl}/api/live-stream/start`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({groupId:GROUP_ID,title:"Mesa redonda"})
+  });
+  assert.equal(started.status,201);
+  const host=await started.json();
+
+  const requested=await fetch(`${appUrl}/api/live-stream/participant`,{
+    method:"POST",headers:apiHeaders(appUrl,"other-valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId,action:"request"})
+  });
+  assert.equal(requested.status,200);
+  assert.equal((await requested.json()).status,"pending");
+
+  const beforeApproval=await fetch(`${appUrl}/api/live-stream/join`,{
+    method:"POST",headers:apiHeaders(appUrl,"other-valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId})
+  });
+  assert.equal(beforeApproval.status,200);
+  assert.equal((await beforeApproval.json()).isSpeaker,false,"una solicitud pendiente nunca habilita el micrófono o la cámara");
+
+  const approved=await fetch(`${appUrl}/api/live-stream/participant`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId,action:"approve",userId:OTHER_USER_ID})
+  });
+  assert.equal(approved.status,200);
+  assert.equal((await approved.json()).status,"accepted");
+
+  const afterApproval=await fetch(`${appUrl}/api/live-stream/join`,{
+    method:"POST",headers:apiHeaders(appUrl,"other-valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId})
+  });
+  assert.equal(afterApproval.status,200);
+  const speaker=await afterApproval.json();
+  assert.equal(speaker.isSpeaker,true);
+  assert.equal(speaker.isHost,false);
+  const speakerClaims=JSON.parse(Buffer.from(speaker.token.split(".")[1],"base64url").toString("utf8"));
+  assert.equal(speakerClaims.video.canPublish,true);
+
+  const invited=await fetch(`${appUrl}/api/live-stream/participant`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId,action:"invite",userId:inviteeId})
+  });
+  assert.equal(invited.status,200);
+  assert.equal((await invited.json()).status,"invited");
+
+  const outsiderRequest=await fetch(`${appUrl}/api/live-stream/participant`,{
+    method:"POST",headers:apiHeaders(appUrl,"unrelated-valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId,action:"request"})
+  });
+  assert.equal(outsiderRequest.status,403);
+
+  const migration=await fs.readFile(path.join(__dirname,"supabase/migrations/20261212163000_group_live_speakers.sql"),"utf8");
+  assert.match(migration,/v_active_count\\s*>=\\s*8/);
+  assert.match(migration,/for update/i);
+});
+
 async function listen(server) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -175,6 +245,8 @@ function supabaseMockServer(provider) {
   provider = provider || {};
   provider.liveStreams = provider.liveStreams || [];
   provider.liveChat = provider.liveChat || [];
+  provider.liveParticipants = provider.liveParticipants || [];
+  provider.extraMembers = provider.extraMembers || [];
   const savedQuizzes = [];
   const uploads = [];
   const pushSubscriptions = [];
@@ -229,15 +301,77 @@ function supabaseMockServer(provider) {
     if (url.pathname === "/rest/v1/group_memberships") {
       const requestedUser=url.searchParams.get("user_id")?.replace(/^eq\./,"");
       const requestedGroup=url.searchParams.get("group_id")?.replace(/^eq\./,"");
-      const member = (requestedUser===USER_ID || (provider?.otherUserIsMember===true && requestedUser===OTHER_USER_ID)) &&
-        (!requestedGroup || requestedGroup===GROUP_ID);
+      const members=[USER_ID,...(provider?.otherUserIsMember===true?[OTHER_USER_ID]:[]),...(provider.extraMembers||[])];
+      const memberRows=members.map(user_id=>({group_id:GROUP_ID,user_id}));
+      const result=memberRows.filter(row=>(!requestedUser||row.user_id===requestedUser)&&(!requestedGroup||requestedGroup===GROUP_ID));
       response.writeHead(200, {"Content-Type":"application/json"});
-      response.end(JSON.stringify(member ? [{group_id:GROUP_ID}] : []));
+      response.end(JSON.stringify(result));
+      return;
+    }
+    if (url.pathname === "/rest/v1/profiles" && request.method === "GET") {
+      const selector=url.searchParams.get("user_id")||"";
+      const ids=selector.startsWith("eq.")?[selector.slice(3)]:selector.startsWith("in.(")?selector.slice(4,-1).split(","):[];
+      const rows=ids.map(user_id=>({user_id,username:user_id===USER_ID?"Anfitrión":user_id===OTHER_USER_ID?"Invitado":"Miembro de grupo"}));
+      response.writeHead(200, {"Content-Type":"application/json"});
+      response.end(JSON.stringify(rows));
       return;
     }
     if (url.pathname === "/rest/v1/rpc/expire_stale_group_live_streams" && request.method === "POST") {
       response.writeHead(200, {"Content-Type":"application/json"});
       response.end("0");
+      return;
+    }
+    if (url.pathname === "/rest/v1/rpc/list_my_group_live_streams" && request.method === "POST") {
+      const actor=request.headers.authorization==="Bearer other-valid-session-token-long"?OTHER_USER_ID:USER_ID;
+      const memberIds=[USER_ID,...(provider?.otherUserIsMember===true?[OTHER_USER_ID]:[]),...(provider.extraMembers||[])];
+      const rows=provider.liveStreams.filter(stream=>stream.status==="live"&&memberIds.includes(actor)&&stream.group_id===GROUP_ID)
+        .map(stream=>({...stream,participant_status:provider.liveParticipants.find(item=>item.stream_id===stream.id&&item.user_id===actor)?.status||"viewer"}));
+      response.writeHead(200, {"Content-Type":"application/json"});
+      response.end(JSON.stringify(rows));
+      return;
+    }
+    if (url.pathname === "/rest/v1/rpc/list_group_live_participants" && request.method === "POST") {
+      const body=await readBody(request);
+      const stream=provider.liveStreams.find(row=>row.id===body.p_stream_id);
+      const rows=stream?[{user_id:stream.host_id,username:"Anfitrión",status:"accepted",is_host:true},
+        ...provider.liveParticipants.filter(row=>row.stream_id===body.p_stream_id&&["pending","invited","accepted"].includes(row.status))
+          .map(row=>({...row,username:row.username||"Miembro",is_host:false}))]:[];
+      response.writeHead(200, {"Content-Type":"application/json"});
+      response.end(JSON.stringify(rows));
+      return;
+    }
+    if (url.pathname === "/rest/v1/rpc/manage_group_live_participant" && request.method === "POST") {
+      const body=await readBody(request);
+      const actor=request.headers.authorization==="Bearer other-valid-session-token-long"?OTHER_USER_ID:
+        request.headers.authorization==="Bearer unrelated-valid-session-token-long"?UNRELATED_USER_ID:USER_ID;
+      const stream=provider.liveStreams.find(row=>row.id===body.p_stream_id);
+      const memberIds=[USER_ID,...(provider?.otherUserIsMember===true?[OTHER_USER_ID]:[]),...(provider.extraMembers||[])];
+      let result={ok:false,status:403,error:"Solo miembros del grupo pueden participar."};
+      if(stream&&stream.group_id===GROUP_ID&&memberIds.includes(actor)) {
+        const target=["request","accept","decline","leave"].includes(body.p_action)?actor:body.p_target_user_id;
+        const existing=provider.liveParticipants.find(item=>item.stream_id===body.p_stream_id&&item.user_id===target);
+        const activeCount=provider.liveParticipants.filter(item=>item.stream_id===body.p_stream_id&&["invited","accepted"].includes(item.status)).length;
+        if(["invite","approve","reject"].includes(body.p_action)&&actor!==stream.host_id) {
+          result={ok:false,status:403,error:"Solo el anfitrión puede gestionar las invitaciones."};
+        } else if(body.p_action==="invite"&&!memberIds.includes(target)) {
+          result={ok:false,status:403,error:"Solo puedes invitar a miembros de este grupo."};
+        } else if(body.p_action==="invite"&&activeCount>=8&&!["invited","accepted"].includes(existing?.status)) {
+          result={ok:false,status:409,error:"El escenario ya tiene sus ocho plazas de invitado ocupadas o reservadas."};
+        } else if(body.p_action==="approve"&&activeCount>=8) {
+          result={ok:false,status:409,error:"El escenario ya tiene sus ocho plazas ocupadas o reservadas."};
+        } else {
+          const states={request:"pending",invite:"invited",approve:"accepted",reject:"rejected",accept:"accepted",decline:"declined",leave:"left"};
+          const status=states[body.p_action];
+          if(status) {
+            let item=existing;
+            if(!item) { item={stream_id:body.p_stream_id,user_id:target,username:target===OTHER_USER_ID?"Invitado":"Miembro de grupo"};provider.liveParticipants.push(item); }
+            item.status=status;
+            result={ok:true,participant:{user_id:target,username:item.username,status,is_host:false}};
+          } else result={ok:false,status:400,error:"Acción no válida."};
+        }
+      }
+      response.writeHead(200, {"Content-Type":"application/json"});
+      response.end(JSON.stringify(result));
       return;
     }
     if (url.pathname === "/rest/v1/group_live_streams") {
