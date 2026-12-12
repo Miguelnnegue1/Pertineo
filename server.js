@@ -864,6 +864,10 @@ async function createServer(options = {}) {
 
         if (pathname === "/api/live-streams/active") {
           if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          if (!config.livekitEnabled) {
+            sendJson(response, 200, []);
+            return;
+          }
           const memberships = await supabaseRequest(config, token,
             `group_memberships?select=group_id&user_id=eq.${encodeURIComponent(user.id)}`);
           const groupIds = [...new Set((Array.isArray(memberships) ? memberships : [])
