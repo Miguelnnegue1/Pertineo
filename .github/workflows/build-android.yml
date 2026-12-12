@@ -54,15 +54,17 @@ jobs:
         run: npm run build:web
 
       - name: Configurar servidor HTTPS de Pertineo
+        env:
+          PERTINEO_APP_URL: ${{ vars.PERTINEO_APP_URL || 'https://pertineo-z9ol.onrender.com' }}
         run: |
-          node -e "const fs=require('fs'); const p='capacitor.config.json'; const c=JSON.parse(fs.readFileSync(p,'utf8')); c.server={...(c.server||{}),url:'https://www.pertineo.com',cleartext:false}; fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\n')"
+          node -e "const fs=require('fs'); const p='capacitor.config.json'; const c=JSON.parse(fs.readFileSync(p,'utf8')); const target=new URL(process.env.PERTINEO_APP_URL); if(target.protocol!=='https:') throw new Error('PERTINEO_APP_URL debe usar HTTPS'); c.server={...(c.server||{}),url:target.origin,cleartext:false}; fs.writeFileSync(p,JSON.stringify(c,null,2)+'\\n')"
 
       - name: Sincronizar Capacitor
         run: npx cap sync android
 
       - name: Compilar APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: bash ./gradlew assembleDebug
 
       - name: Publicar APK
         uses: actions/upload-artifact@v4
