@@ -888,6 +888,9 @@ async function createServer(options = {}) {
           if (!await isGroupMember(config, token, user.id, body.groupId)) {
             throw new HttpError(403, "Solo los miembros del grupo pueden iniciar un directo.");
           }
+          await supabaseRequest(config, token, "rpc/expire_stale_group_live_streams", "POST", {
+            p_group_id: body.groupId
+          });
           const freshSince = new Date(Date.now() - 60000).toISOString();
           const existing = await supabaseRequest(config, token,
             `group_live_streams?select=id&group_id=eq.${encodeURIComponent(body.groupId)}&status=eq.live&host_heartbeat_at=gte.${encodeURIComponent(freshSince)}&limit=1`);
