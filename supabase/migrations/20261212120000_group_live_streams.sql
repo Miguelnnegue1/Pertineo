@@ -165,3 +165,39 @@ $$;
 
 revoke all on function public.read_group_live_chat(uuid) from public, anon;
 grant execute on function public.read_group_live_chat(uuid) to authenticated;
+
+
+-- Only one live broadcast may exist per group. Stale sessions are closed by
+-- the security-definer RPC before a member starts a new broadcast.
+create unique index if not exists group_live_streams_one_live_per_group_idx
+  on public.group_live_streams(group_id)
+  where status = 'live';
+
+create or replace function public.expire_stale_group_live_streams(p_group_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare affected integer;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if not exists (
+    select 1 from public.group_memberships m
+    where m.group_id = p_group_id and m.user_id = auth.uid()
+  ) then
+    raise exception 'Group membership required' using errcode = '42501';
+  end if;
+  update public.group_live_streams
+    set status = 'ended', ended_at = now()
+    where group_id = p_group_id
+      and status = 'live'
+      and host_heartbeat_at < now() - interval '60 seconds';
+  get diagnostics affected = row_count;
+  return affected;
+end;
+$$;
+revoke all on function public.expire_stale_group_live_streams(uuid) from public, anon;
+grant execute on function public.expire_stale_group_live_streams(uuid) to authenticated;
