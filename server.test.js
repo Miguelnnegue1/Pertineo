@@ -29,6 +29,22 @@ test("LiveKit URL validation requires a secure WSS endpoint", () => {
   assert.throws(() => validatedLiveKitUrl("wss://user:pass@livekit.example.com"), /WSS/);
 });
 
+test("group live-stream API remains disabled until LiveKit server credentials are configured", async t => {
+  const supabase=supabaseMockServer();
+  const supabaseUrl=await listen(supabase.server);
+  const app=await createServer({supabaseUrl,supabaseAnonKey:"mock-public-anon-key"});
+  const appUrl=await listen(app);
+  t.after(async()=>{await close(app);await close(supabase.server);});
+
+  const response=await fetch(`${appUrl}/api/live-stream/start`,{
+    method:"POST",
+    headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({groupId:GROUP_ID,title:"Prueba de directo"})
+  });
+  assert.equal(response.status,503);
+  assert.match((await response.json()).error,/LiveKit/);
+});
+
 test("LiveKit access tokens grant publishing only to the host and sign valid JWTs", () => {
   const {createHmac} = require("node:crypto");
   const config = {livekitEnabled:true,livekitApiKey:"pertineo-test-key",livekitApiSecret:"s".repeat(40)};
