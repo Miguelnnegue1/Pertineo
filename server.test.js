@@ -239,7 +239,7 @@ test("live stage requests require group membership, host approval and reserve at
   });
   assert.equal(outsiderRequest.status,403);
 
-  const migration=await fs.readFile(path.join(__dirname,"supabase/migrations/20261212163000_group_live_speakers.sql"),"utf8");
+  const migration=await fs.readFile(path.join(__dirname,"supabase/migrations/20261212180220_group_live_speakers.sql"),"utf8");
   assert.match(migration,/v_active_count\s*>=\s*8/);
   assert.match(migration,/for update/i);
 });
