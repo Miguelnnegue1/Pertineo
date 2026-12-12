@@ -146,8 +146,8 @@ test("LiveKit access tokens grant publishing only to the host and sign valid JWT
 });
 
 test("live stage requests require group membership, host approval and reserve at most eight guest places", async t => {
-  const inviteeId="ce8c10d1-f0a3-4f82-a01e-c9f07d4f7bd4";
-  const provider={otherUserIsMember:true,extraMembers:[inviteeId]};
+  const inviteeIds=Array.from({length:8},(_,index)=>`a0000000-0000-4000-8000-${String(index+1).padStart(12,"0")}`);
+  const provider={otherUserIsMember:true,extraMembers:inviteeIds};
   const supabase=supabaseMockServer(provider);
   const supabaseUrl=await listen(supabase.server);
   const app=await createServer({
@@ -199,10 +199,23 @@ test("live stage requests require group membership, host approval and reserve at
 
   const invited=await fetch(`${appUrl}/api/live-stream/participant`,{
     method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
-    body:JSON.stringify({streamId:host.streamId,action:"invite",userId:inviteeId})
+    body:JSON.stringify({streamId:host.streamId,action:"invite",userId:inviteeIds[0]})
   });
   assert.equal(invited.status,200);
   assert.equal((await invited.json()).status,"invited");
+
+  for (const userId of inviteeIds.slice(1,7)) {
+    const response=await fetch(`${appUrl}/api/live-stream/participant`,{
+      method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+      body:JSON.stringify({streamId:host.streamId,action:"invite",userId})
+    });
+    assert.equal(response.status,200);
+  }
+  const ninthGuest=await fetch(`${appUrl}/api/live-stream/participant`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId,action:"invite",userId:inviteeIds[7]})
+  });
+  assert.equal(ninthGuest.status,409,"no se deben reservar más de ocho plazas adicionales");
 
   const outsiderRequest=await fetch(`${appUrl}/api/live-stream/participant`,{
     method:"POST",headers:apiHeaders(appUrl,"unrelated-valid-session-token-long"),
