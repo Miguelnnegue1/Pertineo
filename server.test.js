@@ -145,6 +145,16 @@ test("LiveKit access tokens grant publishing only to the host and sign valid JWT
   assert.ok(host.exp > Math.floor(Date.now()/1000));
 });
 
+test("live chat broadcasts only a refresh signal and renders messages read back from the server", async () => {
+  const html=await fs.readFile(path.join(__dirname,"index.html"),"utf8");
+  assert.match(html,/type:"pertineo-live-chat-update"/);
+  assert.match(html,/packet\?\.type!=="pertineo-live-chat-update"/);
+  assert.match(html,/void loadLiveChat\(credentials\.streamId\)/);
+  assert.match(html,/async function publishLiveChatMessage\(\)/);
+  assert.doesNotMatch(html,/type:"pertineo-live-chat",message/);
+  assert.match(html,/liveChatHasLoaded\?true:false/);
+});
+
 test("live stage requests require group membership, host approval and reserve at most eight guest places", async t => {
   const inviteeIds=Array.from({length:8},(_,index)=>`a0000000-0000-4000-8000-${String(index+1).padStart(12,"0")}`);
   const provider={otherUserIsMember:true,extraMembers:inviteeIds};
