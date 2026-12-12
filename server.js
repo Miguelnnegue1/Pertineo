@@ -3,7 +3,7 @@
 const http = require("node:http");
 const path = require("node:path");
 const fs = require("node:fs/promises");
-const { randomUUID } = require("node:crypto");
+const { randomUUID, createHmac } = require("node:crypto");
 
 const ROOT = __dirname;
 const MAX_BODY_BYTES = 64 * 1024;
@@ -478,6 +478,41 @@ async function ensureGroupOwner(config, token, groupId) {
   }
 }
 
+function validatedLiveKitUrl(value) {
+  if (!value) return null;
+  let url;
+  try { url = new URL(value); } catch { throw new Error("LIVEKIT_URL no es una URL válida."); }
+  const local = ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
+  if (url.username || url.password || url.search || url.hash || url.pathname !== "/" ||
+      !(url.protocol === "wss:" || (url.protocol === "ws:" && local))) {
+    throw new Error("LIVEKIT_URL debe usar WSS (WS solo se admite en loopback local).");
+  }
+  return url.origin;
+}
+
+function createLiveKitAccessToken(config, userId, roomName, options = {}) {
+  if (!config.livekitEnabled) throw new HttpError(503, "Los directos aún no están configurados en el servidor.");
+  const now = Math.floor(Date.now() / 1000);
+  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "HS256", typ: "JWT" });
+  const payload = encode({
+    iss: config.livekitApiKey,
+    sub: userId,
+    nbf: now - 5,
+    exp: now + 4 * 60 * 60,
+    video: {
+      room: roomName,
+      roomJoin: true,
+      canPublish: options.canPublish === true,
+      canSubscribe: true,
+      canPublishData: true
+    }
+  });
+  const unsigned = header + "." + payload;
+  const signature = createHmac("sha256", config.livekitApiSecret).update(unsigned).digest("base64url");
+  return unsigned + "." + signature;
+}
+
 async function saveQuestions(config, token, groupId, questions) {
   const payload = {
     p_group_id: groupId,
@@ -500,6 +535,9 @@ async function createServer(options = {}) {
     supabaseAnonKey: options.supabaseAnonKey === undefined
       ? process.env.SUPABASE_ANON_KEY
       : options.supabaseAnonKey,
+    livekitUrl: validatedLiveKitUrl(options.livekitUrl === undefined ? process.env.LIVEKIT_URL : options.livekitUrl),
+    livekitApiKey: options.livekitApiKey === undefined ? process.env.LIVEKIT_API_KEY : options.livekitApiKey,
+    livekitApiSecret: options.livekitApiSecret === undefined ? process.env.LIVEKIT_API_SECRET : options.livekitApiSecret,
     openAIKey: options.openAIKey === undefined ? process.env.OPENAI_API_KEY : options.openAIKey,
     openAIBaseUrl: options.openAIBaseUrl || process.env.OPENAI_BASE_URL || "https://api.openai.com/v1",
     model: options.model || process.env.OPENAI_MODEL || "gpt-4o-mini",
@@ -523,6 +561,14 @@ async function createServer(options = {}) {
     throw new Error("PUSH_DISPATCH_SECRET debe tener al menos 32 bytes.");
   }
   config.pushEnabled = Boolean(config.supabaseUrl && config.pushVapidPublicKey && config.pushDispatchSecret);
+  const livekitPartCount = [config.livekitUrl, config.livekitApiKey, config.livekitApiSecret].filter(Boolean).length;
+  if (livekitPartCount !== 0 && livekitPartCount !== 3) {
+    throw new Error("Configura LIVEKIT_URL, LIVEKIT_API_KEY y LIVEKIT_API_SECRET juntos.");
+  }
+  if (config.livekitApiSecret && Buffer.byteLength(config.livekitApiSecret, "utf8") < 32) {
+    throw new Error("LIVEKIT_API_SECRET debe tener al menos 32 bytes.");
+  }
+  config.livekitEnabled = livekitPartCount === 3;
   const openAIUrl = new URL(config.openAIBaseUrl);
   if (openAIUrl.username || openAIUrl.password || openAIUrl.search || openAIUrl.hash ||
       !(openAIUrl.protocol === "https:" ||
@@ -588,7 +634,10 @@ async function createServer(options = {}) {
         }
         const { user, token } = await authenticateRequest(request, config);
         allowRequest(`user:${user.id}:${pathname}`,
-          pathname === "/api/generate-test" ? 3 : pathname === "/api/avatar-upload" ? 4 : 12);
+          pathname === "/api/generate-test" ? 3 :
+          pathname === "/api/avatar-upload" ? 4 :
+          pathname === "/api/live-stream/chat" ? 40 :
+          pathname === "/api/live-stream/heartbeat" ? 10 : 12);
 
         if (pathname === "/api/push/subscribe") {
           if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
@@ -813,6 +862,128 @@ async function createServer(options = {}) {
           return;
         }
 
+        if (pathname === "/api/live-streams/active") {
+          if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          const memberships = await supabaseRequest(config, token,
+            `group_memberships?select=group_id&user_id=eq.${encodeURIComponent(user.id)}`);
+          const groupIds = [...new Set((Array.isArray(memberships) ? memberships : [])
+            .map(row => row.group_id).filter(id => UUID_PATTERN.test(id)))];
+          if (!groupIds.length) { sendJson(response, 200, []); return; }
+          const recentSince = new Date(Date.now() - 60000).toISOString();
+          const rows = await supabaseRequest(config, token,
+            `group_live_streams?select=id,group_id,host_id,title,room_name,status,started_at,host_heartbeat_at&group_id=in.(${groupIds.join(",")})&status=eq.live&host_heartbeat_at=gte.${encodeURIComponent(recentSince)}&order=started_at.desc&limit=50`);
+          sendJson(response, 200, Array.isArray(rows) ? rows : []);
+          return;
+        }
+
+        if (pathname === "/api/live-stream/start") {
+          if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          if (!config.livekitEnabled) throw new HttpError(503, "Los directos no están activados todavía. Falta configurar LiveKit en el servidor.");
+          const body = await readJsonBody(request);
+          if (!body || typeof body.groupId !== "string" || !UUID_PATTERN.test(body.groupId)) {
+            throw new HttpError(400, "Selecciona un grupo válido.");
+          }
+          const title = typeof body.title === "string" ? body.title.trim() : "";
+          if (title.length < 1 || title.length > 80) throw new HttpError(400, "El título debe tener entre 1 y 80 caracteres.");
+          if (!await isGroupMember(config, token, user.id, body.groupId)) {
+            throw new HttpError(403, "Solo los miembros del grupo pueden iniciar un directo.");
+          }
+          const freshSince = new Date(Date.now() - 60000).toISOString();
+          const existing = await supabaseRequest(config, token,
+            `group_live_streams?select=id&group_id=eq.${encodeURIComponent(body.groupId)}&status=eq.live&host_heartbeat_at=gte.${encodeURIComponent(freshSince)}&limit=1`);
+          if (Array.isArray(existing) && existing.length) throw new HttpError(409, "Ya hay un directo activo en este grupo.");
+          const roomName = `pertineo-${body.groupId.replace(/-/g, "").slice(0, 12)}-${randomUUID().replace(/-/g, "")}`;
+          const now = new Date().toISOString();
+          const created = await supabaseRequest(config, token, "group_live_streams?select=id,group_id,host_id,title,room_name,status,started_at,host_heartbeat_at",
+            "POST", { group_id: body.groupId, host_id: user.id, title, room_name: roomName, status: "live", host_heartbeat_at: now }, "return=representation");
+          const stream = Array.isArray(created) ? created[0] : created;
+          if (!stream || !UUID_PATTERN.test(stream.id)) throw new HttpError(502, "No se pudo crear la sesión del directo.");
+          sendJson(response, 201, {
+            streamId: stream.id, groupId: stream.group_id, title: stream.title, roomName,
+            liveKitUrl: config.livekitUrl,
+            token: createLiveKitAccessToken(config, user.id, roomName, { canPublish: true }),
+            isHost: true
+          });
+          return;
+        }
+
+        if (pathname === "/api/live-stream/join") {
+          if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          if (!config.livekitEnabled) throw new HttpError(503, "Los directos no están activados todavía. Falta configurar LiveKit en el servidor.");
+          const body = await readJsonBody(request);
+          if (!body || typeof body.streamId !== "string" || !UUID_PATTERN.test(body.streamId)) throw new HttpError(400, "La sesión del directo no es válida.");
+          const rows = await supabaseRequest(config, token,
+            `group_live_streams?select=id,group_id,host_id,title,room_name,status,started_at,host_heartbeat_at&id=eq.${encodeURIComponent(body.streamId)}&status=eq.live&limit=1`);
+          const stream = Array.isArray(rows) ? rows[0] : null;
+          if (!stream) throw new HttpError(404, "Este directo ya no está disponible.");
+          if (!await isGroupMember(config, token, user.id, stream.group_id)) throw new HttpError(403, "Solo los miembros del grupo pueden entrar al directo.");
+          const heartbeat = Date.parse(stream.host_heartbeat_at || "");
+          if (!Number.isFinite(heartbeat) || heartbeat < Date.now() - 60000) throw new HttpError(410, "El anfitrión se ha desconectado. Este directo ya no está activo.");
+          const isHost = stream.host_id === user.id;
+          sendJson(response, 200, {
+            streamId: stream.id, groupId: stream.group_id, title: stream.title, roomName: stream.room_name,
+            liveKitUrl: config.livekitUrl,
+            token: createLiveKitAccessToken(config, user.id, stream.room_name, { canPublish: isHost }),
+            isHost
+          });
+          return;
+        }
+
+        if (pathname === "/api/live-stream/heartbeat") {
+          if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          const body = await readJsonBody(request);
+          if (!body || typeof body.streamId !== "string" || !UUID_PATTERN.test(body.streamId)) throw new HttpError(400, "La sesión del directo no es válida.");
+          const rows = await supabaseRequest(config, token,
+            `group_live_streams?select=id,host_id&id=eq.${encodeURIComponent(body.streamId)}&status=eq.live&limit=1`);
+          const stream = Array.isArray(rows) ? rows[0] : null;
+          if (!stream || stream.host_id !== user.id) throw new HttpError(403, "Solo el anfitrión puede mantener este directo activo.");
+          await supabaseRequest(config, token,
+            `group_live_streams?id=eq.${encodeURIComponent(body.streamId)}&host_id=eq.${encodeURIComponent(user.id)}&status=eq.live`,
+            "PATCH", { host_heartbeat_at: new Date().toISOString() }, "return=minimal");
+          sendJson(response, 200, { ok: true });
+          return;
+        }
+
+        if (pathname === "/api/live-stream/end") {
+          if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          const body = await readJsonBody(request);
+          if (!body || typeof body.streamId !== "string" || !UUID_PATTERN.test(body.streamId)) throw new HttpError(400, "La sesión del directo no es válida.");
+          const rows = await supabaseRequest(config, token,
+            `group_live_streams?select=id,host_id&id=eq.${encodeURIComponent(body.streamId)}&status=eq.live&limit=1`);
+          const stream = Array.isArray(rows) ? rows[0] : null;
+          if (!stream || stream.host_id !== user.id) throw new HttpError(403, "Solo el anfitrión puede finalizar este directo.");
+          await supabaseRequest(config, token,
+            `group_live_streams?id=eq.${encodeURIComponent(body.streamId)}&host_id=eq.${encodeURIComponent(user.id)}&status=eq.live`,
+            "PATCH", { status: "ended", ended_at: new Date().toISOString() }, "return=minimal");
+          sendJson(response, 200, { ended: true });
+          return;
+        }
+
+        if (pathname === "/api/live-stream/chat") {
+          if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          const body = await readJsonBody(request);
+          if (!body || typeof body.streamId !== "string" || !UUID_PATTERN.test(body.streamId)) throw new HttpError(400, "La sesión del directo no es válida.");
+          const streams = await supabaseRequest(config, token,
+            `group_live_streams?select=id,group_id,status&id=eq.${encodeURIComponent(body.streamId)}&limit=1`);
+          const stream = Array.isArray(streams) ? streams[0] : null;
+          if (!stream || !await isGroupMember(config, token, user.id, stream.group_id)) throw new HttpError(403, "Solo los miembros del grupo pueden participar en el chat.");
+          if (body.action === "list") {
+            const messages = await supabaseRequest(config, token, "rpc/read_group_live_chat", "POST", { p_stream_id: body.streamId });
+            sendJson(response, 200, Array.isArray(messages) ? messages : []);
+            return;
+          }
+          if (stream.status !== "live") throw new HttpError(409, "El directo ya ha terminado.");
+          const messageType = body.type === "reaction" ? "reaction" : "comment";
+          const content = typeof body.content === "string" ? body.content.trim() : "";
+          const allowedReactions = ["❤️", "🔥", "👏", "😂", "🎉"];
+          if (messageType === "comment" && (!content || content.length > 280)) throw new HttpError(400, "El comentario debe tener entre 1 y 280 caracteres.");
+          if (messageType === "reaction" && !allowedReactions.includes(content)) throw new HttpError(400, "La reacción no es válida.");
+          const saved = await supabaseRequest(config, token, "group_live_chat?select=id,stream_id,author_id,message_type,content,created_at",
+            "POST", { stream_id: stream.id, group_id: stream.group_id, author_id: user.id, message_type: messageType, content }, "return=representation");
+          sendJson(response, 201, Array.isArray(saved) ? saved[0] : saved);
+          return;
+        }
+
         if (pathname === "/api/custom-tests" || pathname === "/api/generate-test") {
           if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
           const body = await readJsonBody(request);
@@ -874,9 +1045,12 @@ async function createServer(options = {}) {
           .replace('"__SUPABASE_ANON_KEY__"', JSON.stringify(config.supabaseAnonKey || ""))
           .replace(/__GOOGLE_TRANSLATION_ENABLED__/g, JSON.stringify(Boolean(config.googleTranslateApiKey)));
         contents = Buffer.from(html, "utf8");
+        const liveKitConnectOrigin = config.livekitUrl
+          ? ` ${config.livekitUrl} https://${new URL(config.livekitUrl).host}`
+          : "";
         const connectOrigin = pageSupabaseUrl ? ` ${pageSupabaseUrl}` : "";
         response.setHeader("Content-Security-Policy",
-          `default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:${connectOrigin}; media-src 'self'${connectOrigin}; connect-src 'self'${connectOrigin} https://firebaseinstallations.googleapis.com https://firebase.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebasestorage.googleapis.com https://storage.googleapis.com https://*.google-analytics.com https://*.analytics.google.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`);
+          `default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:${connectOrigin}; media-src 'self' blob:${connectOrigin}; connect-src 'self'${connectOrigin}${liveKitConnectOrigin} https://firebaseinstallations.googleapis.com https://firebase.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebasestorage.googleapis.com https://storage.googleapis.com https://*.google-analytics.com https://*.analytics.google.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`);
       } else {
         contents = await fs.readFile(path.join(ROOT, file[0]));
       }
@@ -925,5 +1099,7 @@ module.exports = {
   publicQuestions,
   generateQuestions,
   validateMessagePayload,
-  isStatusExpired
+  isStatusExpired,
+  createLiveKitAccessToken,
+  validatedLiveKitUrl
 };
