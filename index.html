@@ -1312,6 +1312,35 @@
       .live-start-button{width:100%;justify-content:center}
     }
 
+
+    /* Dark theme: global header and search controls follow the active palette. */
+    body[data-app-theme="dark"] .topbar {
+      border-color:var(--line);
+      background:rgba(17,27,33,.96);
+      color:var(--ink);
+    }
+    body[data-app-theme="dark"] .topbar-search input {
+      border-color:var(--line);
+      background:#202C33;
+      color:var(--ink);
+    }
+    body[data-app-theme="dark"] .topbar-search input::placeholder,
+    body[data-app-theme="dark"] .topbar-search svg { color:var(--muted); }
+    body[data-app-theme="dark"] .topbar .icon-button {
+      border-color:var(--line);
+      background:#202C33;
+      color:var(--muted);
+    }
+    body[data-app-theme="dark"] .topbar .notification-dot { border-color:#111B21; }
+    body[data-app-theme="dark"] .screen-header,
+    body[data-app-theme="dark"] .page-title-row,
+    body[data-app-theme="dark"] .states-heading {
+      border-color:var(--line);
+      background:rgba(17,27,33,.96);
+      color:var(--ink);
+    }
+    body[data-app-theme="dark"] .screen-header h1,
+    body[data-app-theme="dark"] .screen-header p { color:var(--ink); }
   </style>
 </head>
 <body>
@@ -1597,7 +1626,7 @@
       <div class="form-field"><label for="account-password">Contraseña</label><input id="account-password" required type="password" minlength="8" autocomplete="new-password"></div>
       <div class="form-field" id="account-otp-field" hidden><label for="account-otp">Código de verificación enviado por correo</label><input id="account-otp" autocomplete="one-time-code" maxlength="10"></div>
       <p class="form-help" id="account-status-message" role="status" aria-live="polite"></p>
-      <div class="modal-actions"><button class="secondary-button" type="button" id="switch-account-mode">Ya tengo una cuenta</button><button class="secondary-button" type="button" id="resend-verification" hidden>Reenviar verificación por correo</button><button class="primary-button" type="submit" id="account-submit">Crear cuenta</button></div>
+      <div class="modal-actions"><button class="secondary-button" type="button" id="switch-account-mode">Ya tengo una cuenta</button><button class="secondary-button" type="button" id="send-login-code" hidden>Solicitar código de acceso</button><button class="secondary-button" type="button" id="resend-verification" hidden>Reenviar código</button><button class="primary-button" type="submit" id="account-submit">Crear cuenta</button></div>
     </form>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" translate="no"></div>
@@ -2121,9 +2150,15 @@
       let data;
       try { data=await response.json(); } catch { data=null; }
       if (!response.ok) {
-        const error=new Error("Supabase rechazó la operación.");
+        const serverMessage=data && (
+          data.msg || data.message || data.error_description || data.error
+        );
+        const error=new Error(typeof serverMessage==="string" && serverMessage
+          ? serverMessage
+          : "Supabase rechazó la operación sin devolver un detalle legible.");
         error.status=response.status;
         error.code=data && (data.code || data.error_code || data.error);
+        error.serverMessage=typeof serverMessage==="string"?serverMessage:"";
         throw error;
       }
       return data;
@@ -2144,8 +2179,13 @@
         user_already_exists:"Ya existe una cuenta con ese correo. Inicia sesión en lugar de crear otra.",
         email_address_invalid:"El formato del correo electrónico no es válido.",
         weak_password:"La contraseña no cumple los requisitos de seguridad de Supabase.",
-        email_not_confirmed:"Confirma tu correo antes de iniciar sesión.",
-        redirect_to_not_allowed:"La URL de retorno no está permitida en la configuración de Auth de Supabase.",
+        email_not_confirmed:"Esta cuenta todavía no tiene el correo confirmado.",
+        email_address_not_authorized:"Supabase ha rechazado el destinatario: el remitente de prueba no puede enviar a este correo. Configura SMTP propio.",
+        email_send_failed:"Supabase no pudo enviar el correo mediante el proveedor SMTP configurado.",
+        smtp_timeout:"El servidor SMTP agotó el tiempo de espera al enviar el correo.",
+        over_email_send_rate_limit:"Supabase ha alcanzado el límite de envío de correos. Espera antes de solicitar otro código.",
+        email_rate_limit_exceeded:"Supabase ha alcanzado el límite de envío de correos. Espera antes de solicitar otro código.",
+        redirect_to_not_allowed:"Supabase ha rechazado la dirección de retorno. Añádela a Auth → URL Configuration → Redirect URLs.",
         provider_disabled:"El inicio con Google no está habilitado en la configuración de Supabase.",
         oauth_provider_not_supported:"El proveedor Google no está configurado en Supabase.",
         session_storage_failed:"No se pudo guardar el acceso en este dispositivo. Revisa el almacenamiento del navegador.",
@@ -2155,15 +2195,18 @@
         access_denied:"Se canceló el inicio de sesión con Google.",
         validation_failed:"Revisa que el proveedor Google esté habilitado y configurado en Supabase."
       };
-      if (error && error.code && messages[error.code]) return messages[error.code];
-      if (error && error.status >= 500) {
-        return "Supabase Auth devolvió un error interno. Revisa que el servicio y los proveedores de correo/Google estén configurados.";
-      }
-      const details = [
-        Number.isInteger(error && error.status) ? `HTTP ${error.status}` : "",
-        typeof (error && error.code) === "string" ? `código ${error.code}` : ""
-      ].filter(Boolean).join(", ");
-      return `Supabase rechazó la solicitud${details ? ` (${details})` : ""}. Comprueba los datos y la configuración del proveedor de correo o Google.`;
+      const mapped=error && error.code && messages[error.code];
+      const rawMessage=String(error && (error.serverMessage || error.message) || "")
+        .replace(/[\r\n\t]+/g," ")
+        .slice(0,240);
+      const diagnostics=[
+        Number.isInteger(error && error.status)?`HTTP ${error.status}`:"",
+        typeof (error && error.code)==="string"?`código ${error.code}`:"",
+        rawMessage && rawMessage!==mapped?`detalle: ${rawMessage}`:""
+      ].filter(Boolean).join(" · ");
+      if (mapped) return `${mapped}${diagnostics?` [${diagnostics}]`:""}`;
+      if (rawMessage) return `${rawMessage}${diagnostics?` [${diagnostics}]`:""}`;
+      return `Supabase no pudo completar la solicitud${diagnostics?`: ${diagnostics}`:""}.`;
     }
     async function supabaseRest(resource, method, body, prefer) {
       const token = accessToken || undefined;
@@ -2200,8 +2243,8 @@
         throw error;
       }
     }
-    function savePendingVerification(identity) {
-      const pending={identity,type:"signup"};
+    function savePendingVerification(identity, type="signup") {
+      const pending={identity,type};
       try {
         localStorage.setItem(AUTH_PENDING_VERIFICATION_KEY,JSON.stringify(pending));
       } catch {
@@ -2239,7 +2282,7 @@
         verification=null;
         return null;
       }
-      if (pending && pending.type==="signup" && typeof pending.identity==="string" &&
+      if (pending && ["signup","email"].includes(pending.type) && typeof pending.identity==="string" &&
           pending.identity.includes("@") && pending.identity.length<=320) {
         verification=pending;
         return pending;
@@ -2544,6 +2587,12 @@
         showToast(error.message || "La sesión se restauró, pero no se pudo cargar el perfil.");
       }
     }
+    function getAuthRedirectTo() {
+      const nativeAuth=window.pertineoNativeAuth;
+      return nativeAuth && nativeAuth.isNative()
+        ? "com.pertineo.app://auth/callback"
+        : `${location.origin}${location.pathname}`;
+    }
     async function startGoogleSignIn() {
       if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
         throw new Error("Supabase no está configurado.");
@@ -2560,9 +2609,7 @@
         error.code = "session_storage_failed";
         throw error;
       }
-      const redirectTo = window.pertineoNativeAuth && window.pertineoNativeAuth.isNative()
-        ? "com.pertineo.app://auth/callback"
-        : `${location.origin}${location.pathname}`;
+      const redirectTo=getAuthRedirectTo();
       const authorizeUrl = new URL("/auth/v1/authorize",SUPABASE_URL);
       authorizeUrl.searchParams.set("provider","google");
       authorizeUrl.searchParams.set("redirect_to",redirectTo);
@@ -2570,6 +2617,24 @@
       authorizeUrl.searchParams.set("code_challenge_method","s256");
       if (nativeAuth && await nativeAuth.open(authorizeUrl.toString())) return;
       location.assign(authorizeUrl.toString());
+    }
+    async function handleNativeAuthCallback(callbackUrl) {
+      const callback=new URL(callbackUrl);
+      const tokenHash=callback.searchParams.get("token_hash");
+      const verifyType=callback.searchParams.get("type");
+      if (tokenHash && ["email","signup","magiclink"].includes(verifyType)) {
+        const verified=await supabaseAuth("verify",{token_hash:tokenHash,type:verifyType});
+        if (!verified || !verified.access_token || !verified.user) {
+          throw new Error("Supabase no devolvió una sesión válida después de confirmar el correo.");
+        }
+        setSession(verified);
+        verification=null;
+        await refreshAccountUser(verified.user);
+        closeOverlay(document.getElementById("account-overlay"));
+        showToast("Correo confirmado. Sesión iniciada.");
+        return true;
+      }
+      return completeGoogleSignIn(callbackUrl,false);
     }
     async function initializeSupabase() {
       if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
@@ -2596,6 +2661,7 @@
           const verified=await supabaseAuth("verify",{token_hash:tokenHash,type:verifyType});
           if (verified.access_token) {
             setSession(verified);
+            verification=null;
             const returnUrl=new URL(location.href);
             returnUrl.searchParams.delete("token_hash");
             returnUrl.searchParams.delete("type");
@@ -2614,7 +2680,9 @@
         document.getElementById("account-identity").value=pendingVerification.identity;
         document.getElementById("account-otp").value="";
         document.getElementById("account-status-message").textContent=
-          "Tu cuenta está creada, pero falta confirmar el correo. Introduce el código recibido para iniciar sesión; la sesión se guardará en este dispositivo.";
+          pendingVerification.type==="email"
+            ? "Introduce el código de acceso que se solicitó para tu correo."
+            : "El registro está pendiente de confirmación. Introduce el código que recibiste para activar la cuenta.";
         openOverlay("account-overlay");
       }
     }
@@ -2630,6 +2698,7 @@
       document.getElementById("account-otp-field").hidden = !verify;
       document.getElementById("account-otp").required = verify;
       document.getElementById("resend-verification").hidden = !verify;
+      document.getElementById("send-login-code").hidden = mode!=="login";
       const switchAccount=document.getElementById("switch-account-mode");
       switchAccount.hidden=false;
       document.getElementById("google-auth-option").hidden = verify;
@@ -4294,8 +4363,14 @@
         let result;
         if (accountMode==="signup") {
           const credentials={password,data:{username:document.getElementById("account-username").value.trim()}};
-          result=await supabaseAuth("signup",{...credentials,email:identity});
-          if (result.access_token) {
+          result=await supabaseAuth(`signup?redirect_to=${encodeURIComponent(getAuthRedirectTo())}`,{...credentials,email:identity});
+          const repeatedSignup=result.user && Array.isArray(result.user.identities) && result.user.identities.length===0;
+          if (!result.access_token && repeatedSignup) {
+            verification=null;
+            setAccountMode("login");
+            document.getElementById("account-identity").value=identity;
+            status.textContent="Supabase ha detectado que este correo ya tiene una cuenta. Esta petición no ha creado otra cuenta ni ha generado un código de registro. Inicia sesión con tu contraseña o solicita un código de acceso.";
+          } else if (result.access_token) {
             setSession(result);
             await refreshAccountUser(result.user);
             closeOverlay(document.getElementById("account-overlay"));
@@ -4306,7 +4381,7 @@
             setAccountMode("verify");
             document.getElementById("account-identity").value=identity;
             savePendingVerification(identity);
-            status.textContent="Cuenta creada. Confirma el correo con el código recibido para iniciar sesión. Si cierras la app, podrás retomar la verificación aquí.";
+            status.textContent="Supabase ha aceptado el registro y la cuenta queda pendiente de confirmación. La respuesta de Auth no confirma la entrega del correo; revisa Recibidos y Spam. Si no llega, el envío SMTP debe revisarse.";
           }
         } else if (accountMode==="verify") {
           if (!verification) throw new Error("No hay una verificación pendiente.");
@@ -4316,6 +4391,9 @@
             email:verification.identity
           };
           result=await supabaseAuth("verify",payload);
+          if (!result || !result.access_token || !result.user) {
+            throw new Error("Supabase no devolvió una sesión válida al verificar el código.");
+          }
           setSession(result);
           verification=null;
           await refreshAccountUser(result.user);
@@ -4331,21 +4409,73 @@
           showToast("Sesión iniciada.");
         }
       } catch (error) {
-        status.textContent=accountAuthErrorMessage(error);
+        if (error && error.code==="email_not_confirmed" && accountMode==="login") {
+          verification={identity,type:"signup"};
+          try {
+            savePendingVerification(identity,"signup");
+            setAccountMode("verify");
+            document.getElementById("account-identity").value=identity;
+            status.textContent="Esta cuenta existe pero todavía no tiene el correo confirmado. Usa «Reenviar código» para solicitar otra confirmación.";
+          } catch (storageError) {
+            status.textContent=accountAuthErrorMessage(storageError);
+          }
+        } else {
+          status.textContent=accountAuthErrorMessage(error);
+        }
       } finally {
         button.disabled=false;
       }
     });
-    document.getElementById("resend-verification").addEventListener("click", async () => {
-      if (!verification) return;
+    document.getElementById("send-login-code").addEventListener("click", async () => {
+      const identity=document.getElementById("account-identity").value.trim();
+      const status=document.getElementById("account-status-message");
+      if (!identity.includes("@")) {
+        status.textContent="Introduce un correo electrónico válido.";
+        return;
+      }
+      const loginCodeButton=document.getElementById("send-login-code");
+      loginCodeButton.disabled=true;
+      status.textContent="Solicitando código de acceso…";
       try {
-        await supabaseAuth("resend",{
-          type:"signup",
-          email:verification.identity
+        await supabaseAuth(`otp?redirect_to=${encodeURIComponent(getAuthRedirectTo())}`,{
+          email:identity,
+          create_user:false
         });
-        document.getElementById("account-status-message").textContent="Se ha reenviado la verificación por correo.";
+        verification={identity,type:"email"};
+        savePendingVerification(identity,"email");
+        setAccountMode("verify");
+        document.getElementById("account-identity").value=identity;
+        status.textContent="Supabase aceptó la solicitud del código. La respuesta no confirma la entrega del mensaje; comprueba Recibidos y Spam.";
+      } catch (error) {
+        status.textContent=accountAuthErrorMessage(error);
+      } finally {
+        loginCodeButton.disabled=false;
+      }
+    });
+    document.getElementById("resend-verification").addEventListener("click", async () => {
+      if (!verification) {
+        document.getElementById("account-status-message").textContent="No hay una verificación pendiente para reenviar.";
+        return;
+      }
+      const resendButton=document.getElementById("resend-verification");
+      resendButton.disabled=true;
+      try {
+        if (verification.type==="email") {
+          await supabaseAuth(`otp?redirect_to=${encodeURIComponent(getAuthRedirectTo())}`,{
+            email:verification.identity,
+            create_user:false
+          });
+        } else {
+          await supabaseAuth(`resend?redirect_to=${encodeURIComponent(getAuthRedirectTo())}`,{
+            type:"signup",
+            email:verification.identity
+          });
+        }
+        document.getElementById("account-status-message").textContent="Supabase aceptó la solicitud de reenvío. La respuesta no confirma que el correo haya llegado.";
       } catch (error) {
         document.getElementById("account-status-message").textContent=accountAuthErrorMessage(error);
+      } finally {
+        resendButton.disabled=false;
       }
     });
     document.getElementById("settings-send-on-enter").addEventListener("change",event=>{
@@ -4432,7 +4562,7 @@
     void updatePushControls();
     if (window.pertineoNativeAuth) {
       window.pertineoNativeAuth.onCallback(callbackUrl => {
-        void completeGoogleSignIn(callbackUrl,false).catch(error => {
+        void handleNativeAuthCallback(callbackUrl).catch(error => {
           showToast(accountAuthErrorMessage(error));
         });
       });
