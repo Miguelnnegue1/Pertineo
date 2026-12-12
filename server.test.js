@@ -214,6 +214,12 @@ test("live stage requests require group membership, host approval and reserve at
   assert.equal(invited.status,200);
   assert.equal((await invited.json()).status,"invited");
 
+  const outsiderInvite=await fetch(`${appUrl}/api/live-stream/participant`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({streamId:host.streamId,action:"invite",userId:UNRELATED_USER_ID})
+  });
+  assert.equal(outsiderInvite.status,403,"no se puede invitar a personas fuera del grupo");
+
   for (const userId of inviteeIds.slice(1,7)) {
     const response=await fetch(`${appUrl}/api/live-stream/participant`,{
       method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
