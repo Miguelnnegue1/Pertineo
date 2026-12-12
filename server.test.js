@@ -12,12 +12,51 @@ const {
   assertSameOrigin,
   supabaseUrlForRequest,
   validateMessagePayload,
-  isStatusExpired
+  isStatusExpired,
+  createLiveKitAccessToken,
+  validatedLiveKitUrl
 } = require("./server");
 
 const USER_ID = "7dc23d53-5fc4-4ea0-959e-763818ef245a";
 const OTHER_USER_ID = "a10712a9-9b77-4f4f-9f88-6c8ce34f2792";
 const GROUP_ID = "e87a4421-2db1-44ed-a20a-60382ab1bde2";
+
+test("LiveKit URL validation requires a secure WSS endpoint", () => {
+  assert.equal(validatedLiveKitUrl("wss://pertineo.livekit.cloud"), "wss://pertineo.livekit.cloud");
+  assert.equal(validatedLiveKitUrl("ws://127.0.0.1:7880"), "ws://127.0.0.1:7880");
+  assert.throws(() => validatedLiveKitUrl("https://example.com"), /WSS/);
+  assert.throws(() => validatedLiveKitUrl("ws://livekit.example.com"), /WSS/);
+  assert.throws(() => validatedLiveKitUrl("wss://user:pass@livekit.example.com"), /WSS/);
+});
+
+test("LiveKit access tokens grant publishing only to the host and sign valid JWTs", () => {
+  const {createHmac} = require("node:crypto");
+  const config = {livekitEnabled:true,livekitApiKey:"pertineo-test-key",livekitApiSecret:"s".repeat(40)};
+  const hostToken = createLiveKitAccessToken(config, USER_ID, "pertineo-room", {canPublish:true});
+  const viewerToken = createLiveKitAccessToken(config, OTHER_USER_ID, "pertineo-room", {canPublish:false});
+  const decode = token => {
+    const [headerPart,payloadPart,signature] = token.split(".");
+    const header = JSON.parse(Buffer.from(headerPart,"base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(payloadPart,"base64url").toString("utf8"));
+    const expected = createHmac("sha256",config.livekitApiSecret)
+      .update(headerPart+"."+payloadPart).digest("base64url");
+    assert.equal(signature,expected);
+    assert.deepEqual(header,{alg:"HS256",typ:"JWT"});
+    return payload;
+  };
+  const host = decode(hostToken);
+  const viewer = decode(viewerToken);
+  assert.equal(host.iss,config.livekitApiKey);
+  assert.equal(host.sub,USER_ID);
+  assert.equal(host.video.room,"pertineo-room");
+  assert.equal(host.video.roomJoin,true);
+  assert.equal(host.video.canPublish,true);
+  assert.equal(host.video.canSubscribe,true);
+  assert.equal(viewer.sub,OTHER_USER_ID);
+  assert.equal(viewer.video.canPublish,false);
+  assert.equal(viewer.video.canSubscribe,true);
+  assert.ok(host.exp > Math.floor(Date.now()/1000));
+});
 
 async function listen(server) {
   server.listen(0, "127.0.0.1");
