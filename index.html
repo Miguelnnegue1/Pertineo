@@ -1210,6 +1210,79 @@
       .topbar { height:60px; }
       .content { padding-top:24px; }
     }
+  
+    .live-status-panel{margin:0 0 18px;padding:15px;border:1px solid rgba(199,240,0,.2);border-radius:16px;background:rgba(255,255,255,.035)}
+    .live-status-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    .live-status-heading>div{display:grid;gap:4px}
+    .live-status-heading strong{font-size:13px;color:var(--text-primary)}
+    .live-status-heading span{font-size:10px;color:var(--text-secondary)}
+    .live-start-button{white-space:nowrap;display:flex;align-items:center;gap:8px}
+    .live-stream-list{display:grid;gap:8px}
+    .live-empty{margin:0;padding:13px 10px;border-radius:10px;background:rgba(255,255,255,.035);color:var(--text-secondary);font-size:11px;line-height:1.6}
+    .live-stream-card{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;border:1px solid rgba(199,240,0,.24);border-radius:12px;background:rgba(199,240,0,.06);color:var(--text-primary);text-align:left}
+    .live-stream-card:hover{background:rgba(199,240,0,.12)}
+    .live-stream-pulse{width:9px;height:9px;flex:none;border-radius:50%;background:#ff4d61;box-shadow:0 0 0 5px rgba(255,77,97,.14);animation:livePulse 1.4s infinite}
+    .live-stream-copy{display:grid;gap:4px;min-width:0;flex:1}
+    .live-stream-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+    .live-stream-copy small{color:var(--text-secondary);font-size:10px}
+    .live-stream-action{flex:none;color:var(--amber);font-size:9px;font-weight:850;letter-spacing:.7px}
+    @keyframes livePulse{50%{box-shadow:0 0 0 8px rgba(255,77,97,.04);opacity:.7}}
+    .live-viewer-overlay{z-index:60}
+    .live-room-modal{width:min(1080px,calc(100vw - 32px));max-width:1080px;padding:0;overflow:hidden}
+    .live-room-header{display:flex;align-items:center;gap:16px;padding:15px 18px;border-bottom:1px solid var(--border);background:var(--surface)}
+    .live-room-heading{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+    .live-room-heading h2{margin:0 0 3px;font-size:16px}
+    .live-room-heading p{margin:0;color:var(--text-secondary);font-size:10px}
+    .live-now-badge{display:flex;align-items:center;gap:6px;flex:none;padding:6px 9px;border-radius:7px;background:rgba(255,77,97,.12);color:#e54a5c;font-size:9px;font-weight:900;letter-spacing:.8px}
+    .live-now-badge i{width:6px;height:6px;border-radius:50%;background:#ff4d61}
+    .live-room-viewers{display:flex;align-items:center;gap:5px;color:var(--text-secondary);font-size:10px;white-space:nowrap}
+    .live-room-viewers strong{color:var(--text-primary);font-size:12px}
+    .live-leave-button{border:1px solid var(--border);border-radius:9px;padding:8px 11px;background:var(--surface-soft);color:var(--text-primary);font-size:11px;font-weight:750}
+    .live-room-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(270px,.8fr);min-height:480px;background:var(--background)}
+    .live-stage-wrap{display:flex;flex-direction:column;min-width:0;padding:14px;gap:12px}
+    .live-video-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:360px;overflow:hidden;border-radius:13px;background:#070a08}
+    .live-stage-placeholder{color:#d5ddd7;font-size:12px;text-align:center;padding:24px}
+    .live-video-track{width:100%;height:100%;max-height:65vh;object-fit:contain;background:#070a08}
+    .live-video-track.is-local{outline:2px solid var(--amber);outline-offset:-2px}
+    .live-audio-bin{display:none}
+    .live-room-controls{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}
+    .live-room-controls button{border:1px solid var(--border);border-radius:9px;padding:10px 13px;background:var(--surface);color:var(--text-primary);font-size:11px;font-weight:700}
+    .live-room-controls .live-end-button{border-color:rgba(255,77,97,.35);background:rgba(255,77,97,.1);color:#e54a5c}
+    .live-chat-panel{display:flex;flex-direction:column;min-width:0;max-height:560px;border-left:1px solid var(--border);background:var(--surface)}
+    .live-chat-title{display:grid;gap:4px;padding:16px;border-bottom:1px solid var(--border)}
+    .live-chat-title strong{font-size:13px}
+    .live-chat-title span{color:var(--text-secondary);font-size:10px}
+    .live-chat-messages{display:flex;flex:1;flex-direction:column;gap:10px;min-height:200px;max-height:400px;overflow:auto;padding:14px}
+    .live-chat-message{display:grid;gap:3px}
+    .live-chat-message strong{font-size:10px;color:var(--amber)}
+    .live-chat-message p{margin:0;color:var(--text-primary);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+    .live-chat-reaction{font-size:12px;color:var(--text-primary)}
+    .live-chat-reaction span{margin-right:5px;color:var(--text-secondary);font-size:10px}
+    .live-chat-empty{margin:auto;color:var(--text-secondary);font-size:11px;text-align:center}
+    .live-reactions{display:flex;justify-content:space-around;gap:6px;padding:10px 12px;border-top:1px solid var(--border)}
+    .live-reactions button{width:36px;height:34px;border:0;border-radius:9px;background:var(--surface-soft);font-size:17px}
+    .live-chat-form{display:flex;gap:7px;padding:10px 12px;border-top:1px solid var(--border)}
+    .live-chat-form input{flex:1;min-width:0;border:1px solid var(--border);border-radius:9px;padding:10px;background:var(--surface-soft);color:var(--text-primary);font:inherit;font-size:11px}
+    .live-chat-form button{width:40px;border:0;border-radius:9px;background:var(--amber);color:var(--navy);font-size:17px;font-weight:900}
+    @media(max-width:720px){
+      .live-room-modal{width:100%;max-width:none;min-height:100%;border-radius:0}
+      .live-room-layout{grid-template-columns:1fr;min-height:0}
+      .live-stage-wrap{padding:9px}
+      .live-video-stage{min-height:260px;max-height:52vh}
+      .live-video-track{max-height:52vh}
+      .live-chat-panel{max-height:36vh;border-left:0;border-top:1px solid var(--border)}
+      .live-chat-messages{min-height:105px;max-height:140px;padding:10px}
+      .live-room-header{gap:8px;padding:12px 10px}
+      .live-room-heading{gap:8px}
+      .live-room-heading h2{font-size:13px}
+      .live-room-heading p{font-size:9px}
+      .live-room-viewers{gap:3px;font-size:9px}
+      .live-leave-button{padding:7px 8px;font-size:10px}
+      .live-now-badge{padding:5px 6px;font-size:8px}
+      .live-status-heading{align-items:flex-start;flex-direction:column}
+      .live-start-button{width:100%;justify-content:center}
+    }
+
   </style>
 </head>
 <body>
@@ -1283,6 +1356,15 @@
         <section class="view" id="view-states">
           <div class="states-heading"><h1>Estados</h1><p>Solo los ve <strong id="states-group-name" translate="no">Astronomía básica</strong></p></div>
           <div class="status-people" id="status-people"></div>
+          <div class="live-status-panel">
+            <div class="live-status-heading">
+              <div><strong>Directos del grupo</strong><span>Retransmisiones en vivo para miembros</span></div>
+              <button class="primary-button live-start-button" id="live-start-open" type="button">● Iniciar directo</button>
+            </div>
+            <div class="live-stream-list" id="live-stream-list" aria-live="polite">
+              <p class="live-empty">Todavía no hay directos activos en tus grupos.</p>
+            </div>
+          </div>
           <button class="status-card" id="status-card" type="button" aria-label="Ver siguiente estado"></button>
           <button class="status-preview" id="status-preview" type="button"></button>
         </section>
@@ -1395,6 +1477,58 @@
       <div class="modal-actions"><button class="secondary-button" type="button" data-close>Cancelar</button><button class="primary-button" type="submit">Publicar estado</button></div>
     </form>
   </div>
+  <div class="overlay" id="live-start-overlay" role="dialog" aria-modal="true" aria-labelledby="live-start-title">
+    <form class="modal" id="live-start-form">
+      <button class="modal-close" type="button" aria-label="Cerrar" data-close><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <div class="eyebrow">DIRECTO DE PERTINEO</div>
+      <h2 id="live-start-title">Iniciar un directo</h2>
+      <p class="modal-intro">Retransmite en tiempo real para los miembros de uno de tus grupos.</p>
+      <div class="form-field"><label for="live-start-group">Grupo</label><select id="live-start-group" required></select></div>
+      <div class="form-field"><label for="live-start-title-input">Título del directo</label><input id="live-start-title-input" maxlength="80" required placeholder="¿De qué trata tu directo?"></div>
+      <p class="form-help">Solo los miembros del grupo podrán entrar. Tu cámara y micrófono se activarán al comenzar, después de conceder permiso.</p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close>Cancelar</button><button class="primary-button" type="submit">Comenzar en directo</button></div>
+    </form>
+  </div>
+
+  <div class="overlay live-viewer-overlay" id="live-viewer-overlay" role="dialog" aria-modal="true" aria-labelledby="live-room-title">
+    <div class="modal live-room-modal">
+      <div class="live-room-header">
+        <div class="live-room-heading">
+          <span class="live-now-badge"><i></i> EN DIRECTO</span>
+          <div><h2 id="live-room-title">Directo de grupo</h2><p id="live-room-subtitle">Solo miembros del grupo</p></div>
+        </div>
+        <div class="live-room-viewers"><span aria-hidden="true">◉</span><strong id="live-viewer-count">1</strong><span>viendo</span></div>
+        <button class="live-leave-button" id="live-leave" type="button">Salir</button>
+      </div>
+      <div class="live-room-layout">
+        <div class="live-stage-wrap">
+          <div class="live-video-stage" id="live-video-stage"><div class="live-stage-placeholder">Conectando al directo…</div></div>
+          <div class="live-audio-bin" id="live-audio-bin"></div>
+          <div class="live-room-controls">
+            <button type="button" id="live-mic-toggle" hidden>Silenciar micrófono</button>
+            <button type="button" id="live-camera-toggle" hidden>Apagar cámara</button>
+            <button type="button" id="live-end-button" class="live-end-button" hidden>Finalizar directo</button>
+          </div>
+        </div>
+        <aside class="live-chat-panel">
+          <div class="live-chat-title"><strong>Chat en directo</strong><span>Respeta a los demás miembros</span></div>
+          <div class="live-chat-messages" id="live-chat-messages" aria-live="polite"><p class="live-chat-empty">Los mensajes aparecerán aquí.</p></div>
+          <div class="live-reactions" aria-label="Enviar reacción">
+            <button type="button" data-live-reaction="❤️" aria-label="Me encanta">❤️</button>
+            <button type="button" data-live-reaction="🔥" aria-label="Fuego">🔥</button>
+            <button type="button" data-live-reaction="👏" aria-label="Aplausos">👏</button>
+            <button type="button" data-live-reaction="😂" aria-label="Risa">😂</button>
+            <button type="button" data-live-reaction="🎉" aria-label="Celebrar">🎉</button>
+          </div>
+          <form class="live-chat-form" id="live-chat-form">
+            <input id="live-chat-input" maxlength="280" placeholder="Escribe un comentario…" autocomplete="off" aria-label="Escribe un comentario">
+            <button type="submit" aria-label="Enviar comentario">➤</button>
+          </form>
+        </aside>
+      </div>
+    </div>
+  </div>
+
   <div class="overlay" id="edit-overlay" role="dialog" aria-modal="true" aria-labelledby="edit-title">
     <form class="modal" id="edit-form">
       <button class="modal-close" type="button" aria-label="Cerrar" data-close><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
@@ -1423,6 +1557,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" translate="no"></div>
   <script src="/native-auth.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.25.0/dist/livekit-client.umd.min.js"></script>
   <script>
     const icon = {
       people: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 20v-1.6a3.4 3.4 0 0 0-3.4-3.4H6.4A3.4 3.4 0 0 0 3 18.4V20m6.8-8a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm6.2-7.7a4 4 0 0 1 0 7.7m2 3h.6a3.4 3.4 0 0 1 3.4 3.4V20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
@@ -1487,6 +1622,12 @@
     let profileVisibility = "public";
     let statusData = [];
     let statusIndex = 0;
+    let liveStreamData = [];
+    let liveRoomSession = null;
+    let liveChatTimer = null;
+    let liveHeartbeatTimer = null;
+    let liveMicEnabled = true;
+    let liveCameraEnabled = true;
     let replyToMessageId = null;
     const AUTH_REFRESH_TOKEN_KEY = "pertineo.auth.refresh-token";
     const AUTH_PKCE_VERIFIER_KEY = "pertineo.auth.pkce-verifier";
@@ -2219,9 +2360,12 @@
       const joined=groups.filter(group=>group.joined);
       const select=document.getElementById("status-group");
       select.innerHTML=joined.map(group=>`<option value="${escapeHTML(group.id)}" translate="no">${escapeHTML(group.name)}</option>`).join("");
+      const liveSelect=document.getElementById("live-start-group");
+      if (liveSelect) liveSelect.innerHTML=joined.map(group=>`<option value="${escapeHTML(group.id)}" translate="no">${escapeHTML(group.name)}</option>`).join("");
       if (!currentAccountUser || !joined.length) {
         statusData=[];
         renderStatuses();
+        renderLiveStreams([]);
         return;
       }
       try {
@@ -2246,6 +2390,7 @@
       }
       statusIndex=0;
       renderStatuses();
+      await loadActiveLiveStreams();
     }
     async function completeGoogleSignIn(callbackUrl, cleanCurrentUrl) {
       const callback = new URL(callbackUrl);
@@ -2533,6 +2678,7 @@
       const view=document.getElementById(`view-${page}`);
       document.querySelectorAll(".view").forEach(view => view.classList.remove("active"));
       if (view) view.classList.add("active");
+      if (page==="states") loadActiveLiveStreams().catch(()=>{});
       if (view && view!==previousView && !motionIsReduced() && typeof view.animate==="function") {
         const push=page==="group-detail"||page==="quiz";
         const chatPush=page==="group-detail";
@@ -3230,6 +3376,8 @@
       if (openGroupButton) { openGroup(openGroupButton.dataset.openGroup); return; }
       const filter = event.target.closest("[data-filter]");
       if (filter) { activeFilter=filter.dataset.filter; document.querySelectorAll(".filter-chip").forEach(chip=>chip.classList.toggle("selected",chip===filter)); renderGroups(); return; }
+      const liveJoinButton=event.target.closest("[data-join-live]");
+      if (liveJoinButton) { joinGroupLiveStream(liveJoinButton.dataset.joinLive); return; }
       const story = event.target.closest("[data-status-index]");
       if (story) { statusIndex=Number(story.dataset.statusIndex); navTo("states"); return; }
       if (event.target.closest("[data-add-story]")) {
@@ -3295,6 +3443,254 @@
       previewButton.hidden=!preview;
       if (preview) previewButton.innerHTML=`<span class="status-preview-avatar">${escapeHTML(preview.initials)}</span><span><strong translate="no">${escapeHTML(preview.handle)}</strong><span translate="no">${escapeHTML(preview.type==="text"?preview.text:`${preview.type} compartido`)} · ${escapeHTML(preview.time)}</span></span>`;
     }
+
+    async function loadActiveLiveStreams() {
+      const box=document.getElementById("live-stream-list");
+      if (!box) return;
+      if (!currentAccountUser || !accessToken || !groups.some(group=>group.joined)) {
+        liveStreamData=[];
+        renderLiveStreams([]);
+        return;
+      }
+      try {
+        const rows=await localApi("/api/live-streams/active",{});
+        liveStreamData=Array.isArray(rows)?rows:[];
+        renderLiveStreams(liveStreamData);
+      } catch {
+        box.innerHTML='<p class="live-empty">No se pudieron consultar los directos de tus grupos.</p>';
+      }
+    }
+    function renderLiveStreams(rows) {
+      const box=document.getElementById("live-stream-list");
+      if (!box) return;
+      if (!rows.length) {
+        box.innerHTML='<p class="live-empty">Todavía no hay directos activos en tus grupos. Puedes iniciar el primero.</p>';
+        return;
+      }
+      box.innerHTML=rows.map(stream=>{
+        const group=getGroup(stream.group_id);
+        return `<button class="live-stream-card" type="button" data-join-live="${escapeHTML(stream.id)}">
+          <span class="live-stream-pulse"></span>
+          <span class="live-stream-copy"><strong>${escapeHTML(stream.title)}</strong><small translate="no">${escapeHTML(group?group.name:"Grupo PERTINEO")}</small></span>
+          <span class="live-stream-action">VER DIRECTO</span>
+        </button>`;
+      }).join("");
+    }
+    async function loadLiveChat(streamId) {
+      const list=document.getElementById("live-chat-messages");
+      if (!list || !liveRoomSession || liveRoomSession.streamId!==streamId) return;
+      try {
+        const messages=await localApi("/api/live-stream/chat",{action:"list",streamId});
+        const scrollBottom=list.scrollHeight-list.scrollTop-list.clientHeight<80;
+        list.innerHTML=messages.map(message=>{
+          if (message.message_type==="reaction") {
+            return `<div class="live-chat-reaction"><span>${escapeHTML(message.username||"Miembro")}</span> ${escapeHTML(message.content)}</div>`;
+          }
+          return `<div class="live-chat-message"><strong>${escapeHTML(message.username||"Miembro")}</strong><p>${escapeHTML(message.content)}</p></div>`;
+        }).join("")||'<p class="live-chat-empty">Sé la primera persona en comentar.</p>';
+        if (scrollBottom) list.scrollTop=list.scrollHeight;
+      } catch {}
+    }
+    function updateLiveViewerCount() {
+      if (!liveRoomSession) return;
+      const count=1+(liveRoomSession.room.remoteParticipants?.size||0);
+      const target=document.getElementById("live-viewer-count");
+      if (target) target.textContent=String(count);
+    }
+    function attachLiveTrack(track, participant, local=false) {
+      const stage=document.getElementById(track.kind==="audio"?"live-audio-bin":"live-video-stage");
+      if (!stage) return;
+      const element=track.attach();
+      if (track.kind==="video") {
+        element.className="live-video-track"+(local?" is-local":"");
+        element.autoplay=true;
+        element.playsInline=true;
+        element.muted=local;
+      } else {
+        element.autoplay=true;
+        element.controls=false;
+        element.className="live-audio-track";
+      }
+      element.dataset.participant=participant.identity||"participant";
+      stage.appendChild(element);
+      const placeholder=stage.querySelector(".live-stage-placeholder");
+      if (placeholder) placeholder.remove();
+    }
+    async function openLiveRoom(credentials) {
+      if (!window.LivekitClient || !window.LivekitClient.Room) {
+        showToast("No se pudo cargar el reproductor LiveKit. Comprueba tu conexión e inténtalo de nuevo.");
+        return;
+      }
+      if (liveRoomSession) await leaveLiveRoom(false);
+      const livekit=window.LivekitClient;
+      const room=new livekit.Room({adaptiveStream:true,dynacast:true});
+      const isHost=Boolean(credentials.isHost);
+      liveRoomSession={room,streamId:credentials.streamId,groupId:credentials.groupId,isHost,title:credentials.title};
+      document.getElementById("live-room-title").textContent=credentials.title||"Directo de grupo";
+      const group=getGroup(credentials.groupId);
+      document.getElementById("live-room-subtitle").textContent=group?group.name:"Solo miembros del grupo";
+      document.getElementById("live-video-stage").innerHTML='<div class="live-stage-placeholder">Conectando al directo…</div>';
+      document.getElementById("live-audio-bin").innerHTML="";
+      document.getElementById("live-chat-messages").innerHTML='<p class="live-chat-empty">Cargando conversación…</p>';
+      document.getElementById("live-mic-toggle").hidden=!isHost;
+      document.getElementById("live-camera-toggle").hidden=!isHost;
+      document.getElementById("live-end-button").hidden=!isHost;
+      openOverlay("live-viewer-overlay");
+      room.on(livekit.RoomEvent.TrackSubscribed,(track,publication,participant)=>attachLiveTrack(track,participant,false));
+      room.on(livekit.RoomEvent.TrackUnsubscribed,(track)=>track.detach());
+      room.on(livekit.RoomEvent.ParticipantConnected,updateLiveViewerCount);
+      room.on(livekit.RoomEvent.ParticipantDisconnected,updateLiveViewerCount);
+      room.on(livekit.RoomEvent.Disconnected,()=>updateLiveViewerCount());
+      try {
+        await room.connect(credentials.liveKitUrl,credentials.token,{autoSubscribe:true});
+        if (isHost) {
+          await room.localParticipant.setCameraEnabled(true);
+          await room.localParticipant.setMicrophoneEnabled(true);
+          liveCameraEnabled=true;
+          liveMicEnabled=true;
+          const cameraSource=livekit.Track&&livekit.Track.Source?livekit.Track.Source.Camera:"camera";
+          const cameraPublication=room.localParticipant.getTrackPublication(cameraSource);
+          if (cameraPublication&&cameraPublication.track) attachLiveTrack(cameraPublication.track,room.localParticipant,true);
+          document.getElementById("live-mic-toggle").textContent="Silenciar micrófono";
+          document.getElementById("live-camera-toggle").textContent="Apagar cámara";
+        }
+        updateLiveViewerCount();
+        await loadLiveChat(credentials.streamId);
+        clearInterval(liveChatTimer);
+        liveChatTimer=setInterval(()=>loadLiveChat(credentials.streamId),5000);
+        clearInterval(liveHeartbeatTimer);
+        if (isHost) {
+          liveHeartbeatTimer=setInterval(()=>localApi("/api/live-stream/heartbeat",{streamId:credentials.streamId}).catch(()=>{}),20000);
+        }
+      } catch (error) {
+        await room.disconnect().catch(()=>{});
+        liveRoomSession=null;
+        closeOverlay(document.getElementById("live-viewer-overlay"));
+        showToast(error.message||"No se pudo conectar al directo. Revisa cámara, micrófono y conexión.");
+      }
+    }
+    async function startGroupLiveStream(groupId,title) {
+      if (!currentAccountUser || !accessToken) throw new Error("Inicia sesión antes de iniciar un directo.");
+      const credentials=await localApi("/api/live-stream/start",{groupId,title});
+      await openLiveRoom(credentials);
+      await loadActiveLiveStreams();
+    }
+    async function joinGroupLiveStream(streamId) {
+      if (!currentAccountUser || !accessToken) {
+        showToast("Inicia sesión para ver los directos de tus grupos.");
+        return;
+      }
+      try {
+        const credentials=await localApi("/api/live-stream/join",{streamId});
+        await openLiveRoom(credentials);
+      } catch(error) {
+        showToast(error.message||"No se pudo entrar al directo.");
+        await loadActiveLiveStreams();
+      }
+    }
+    async function leaveLiveRoom(endStream=false) {
+      if (!liveRoomSession) return;
+      const session=liveRoomSession;
+      clearInterval(liveChatTimer);
+      clearInterval(liveHeartbeatTimer);
+      liveChatTimer=null;
+      liveHeartbeatTimer=null;
+      if (endStream && session.isHost) {
+        try { await localApi("/api/live-stream/end",{streamId:session.streamId}); }
+        catch(error) { showToast(error.message||"No se pudo finalizar el directo en el servidor."); }
+      }
+      liveRoomSession=null;
+      await session.room.disconnect().catch(()=>{});
+      document.getElementById("live-video-stage").innerHTML='<div class="live-stage-placeholder">El directo ha terminado.</div>';
+      document.getElementById("live-audio-bin").innerHTML="";
+      if (document.getElementById("live-viewer-overlay").classList.contains("open")) {
+        closeOverlay(document.getElementById("live-viewer-overlay"));
+      }
+      await loadActiveLiveStreams();
+    }
+    document.getElementById("live-start-open").addEventListener("click",()=>{
+      if (!currentAccountUser || !accessToken) {
+        showToast("Inicia sesión y únete a un grupo para iniciar un directo.");
+        setAccountMode("login");
+        openOverlay("account-overlay");
+        return;
+      }
+      const joined=groups.filter(group=>group.joined);
+      const select=document.getElementById("live-start-group");
+      select.innerHTML=joined.map(group=>`<option value="${escapeHTML(group.id)}" translate="no">${escapeHTML(group.name)}</option>`).join("");
+      if (!joined.length) {
+        showToast("Únete a un grupo antes de iniciar un directo.");
+        return;
+      }
+      openOverlay("live-start-overlay");
+    });
+    document.getElementById("live-start-form").addEventListener("submit",async event=>{
+      event.preventDefault();
+      const groupId=document.getElementById("live-start-group").value;
+      const title=document.getElementById("live-start-title-input").value.trim();
+      const button=event.currentTarget.querySelector('button[type="submit"]');
+      button.disabled=true;
+      try {
+        await startGroupLiveStream(groupId,title);
+        event.currentTarget.reset();
+        closeOverlay(document.getElementById("live-start-overlay"));
+      } catch(error) {
+        showToast(error.message||"No se pudo iniciar el directo.");
+      } finally { button.disabled=false; }
+    });
+    document.getElementById("live-leave").addEventListener("click",()=>leaveLiveRoom(false));
+    document.getElementById("live-end-button").addEventListener("click",()=>leaveLiveRoom(true));
+    document.getElementById("live-mic-toggle").addEventListener("click",async()=>{
+      if (!liveRoomSession?.isHost) return;
+      liveMicEnabled=!liveMicEnabled;
+      try {
+        await liveRoomSession.room.localParticipant.setMicrophoneEnabled(liveMicEnabled);
+        document.getElementById("live-mic-toggle").textContent=liveMicEnabled?"Silenciar micrófono":"Activar micrófono";
+      } catch { liveMicEnabled=!liveMicEnabled; showToast("No se pudo cambiar el micrófono."); }
+    });
+    document.getElementById("live-camera-toggle").addEventListener("click",async()=>{
+      if (!liveRoomSession?.isHost) return;
+      liveCameraEnabled=!liveCameraEnabled;
+      try {
+        await liveRoomSession.room.localParticipant.setCameraEnabled(liveCameraEnabled);
+        document.getElementById("live-camera-toggle").textContent=liveCameraEnabled?"Apagar cámara":"Activar cámara";
+      } catch { liveCameraEnabled=!liveCameraEnabled; showToast("No se pudo cambiar la cámara."); }
+    });
+    document.getElementById("live-chat-form").addEventListener("submit",async event=>{
+      event.preventDefault();
+      if (!liveRoomSession) return;
+      const input=document.getElementById("live-chat-input");
+      const content=input.value.trim();
+      if (!content) return;
+      try {
+        await localApi("/api/live-stream/chat",{action:"send",streamId:liveRoomSession.streamId,type:"comment",content});
+        input.value="";
+        await loadLiveChat(liveRoomSession.streamId);
+      } catch(error) { showToast(error.message||"No se pudo enviar el comentario."); }
+    });
+    document.querySelectorAll("[data-live-reaction]").forEach(button=>{
+      button.addEventListener("click",async()=>{
+        if (!liveRoomSession) return;
+        try {
+          await localApi("/api/live-stream/chat",{action:"send",streamId:liveRoomSession.streamId,type:"reaction",content:button.dataset.liveReaction});
+          await loadLiveChat(liveRoomSession.streamId);
+        } catch(error) { showToast(error.message||"No se pudo enviar la reacción."); }
+      });
+    });
+    document.getElementById("live-stream-list").addEventListener("click",event=>{
+      const button=event.target.closest("[data-join-live]");
+      if (button) joinGroupLiveStream(button.dataset.joinLive);
+    });
+    window.addEventListener("pagehide",()=>{
+      if (liveRoomSession?.isHost) {
+        const body=JSON.stringify({streamId:liveRoomSession.streamId});
+        try {
+          navigator.sendBeacon("/api/live-stream/end",new Blob([body],{type:"application/json"}));
+        } catch {}
+      }
+      if (liveRoomSession?.room) liveRoomSession.room.disconnect().catch(()=>{});
+    });
+
     document.getElementById("search-input").addEventListener("input", renderGroups);
     document.getElementById("chat-search").addEventListener("input", () => renderChatLists(currentGroup ? currentGroup.id : null));
     document.querySelectorAll('input[name="testMode"]').forEach(input=>input.addEventListener("change",updateTestMode));
