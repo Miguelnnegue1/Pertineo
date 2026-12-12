@@ -498,6 +498,7 @@ function createLiveKitAccessToken(config, userId, roomName, options = {}) {
   const payload = encode({
     iss: config.livekitApiKey,
     sub: userId,
+    ...(typeof options.name === "string" && options.name.trim() ? { name: options.name.trim().slice(0, 60) } : {}),
     nbf: now - 5,
     exp: now + 4 * 60 * 60,
     video: {
@@ -505,12 +506,23 @@ function createLiveKitAccessToken(config, userId, roomName, options = {}) {
       roomJoin: true,
       canPublish: options.canPublish === true,
       canSubscribe: true,
-      canPublishData: options.canPublish === true
+      canPublishData: options.canPublishData === true || options.canPublish === true
     }
   });
   const unsigned = header + "." + payload;
   const signature = createHmac("sha256", config.livekitApiSecret).update(unsigned).digest("base64url");
   return unsigned + "." + signature;
+}
+
+async function getLiveKitDisplayName(config, token, user) {
+  const rows = await supabaseRequest(config, token,
+    `profiles?select=username&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
+  const profile = Array.isArray(rows) ? rows[0] : null;
+  const fallback = user.user_metadata?.username || user.user_metadata?.full_name || "Miembro";
+  const value = typeof profile?.username === "string" && profile.username.trim()
+    ? profile.username.trim()
+    : String(fallback).trim();
+  return value.slice(0, 60) || "Miembro";
 }
 
 async function saveQuestions(config, token, groupId, questions) {
@@ -636,7 +648,10 @@ async function createServer(options = {}) {
         allowRequest(`user:${user.id}:${pathname}`,
           pathname === "/api/generate-test" ? 3 :
           pathname === "/api/avatar-upload" ? 4 :
-          pathname === "/api/live-stream/chat" ? 40 :
+          pathname === "/api/live-stream/chat" ? 90 :
+          pathname === "/api/live-stream/participants" ? 30 :
+          pathname === "/api/live-stream/members" ? 8 :
+          pathname === "/api/live-stream/participant" ? 30 :
           pathname === "/api/live-stream/heartbeat" ? 10 : 12);
 
         if (pathname === "/api/push/subscribe") {
@@ -868,14 +883,7 @@ async function createServer(options = {}) {
             sendJson(response, 200, []);
             return;
           }
-          const memberships = await supabaseRequest(config, token,
-            `group_memberships?select=group_id&user_id=eq.${encodeURIComponent(user.id)}`);
-          const groupIds = [...new Set((Array.isArray(memberships) ? memberships : [])
-            .map(row => row.group_id).filter(id => UUID_PATTERN.test(id)))];
-          if (!groupIds.length) { sendJson(response, 200, []); return; }
-          const recentSince = new Date(Date.now() - 60000).toISOString();
-          const rows = await supabaseRequest(config, token,
-            `group_live_streams?select=id,group_id,host_id,title,room_name,status,started_at,host_heartbeat_at&group_id=in.(${groupIds.join(",")})&status=eq.live&host_heartbeat_at=gte.${encodeURIComponent(recentSince)}&order=started_at.desc&limit=50`);
+          const rows = await supabaseRequest(config, token, "rpc/list_my_group_live_streams", "POST", {});
           sendJson(response, 200, Array.isArray(rows) ? rows : []);
           return;
         }
@@ -905,11 +913,12 @@ async function createServer(options = {}) {
             "POST", { group_id: body.groupId, host_id: user.id, title, room_name: roomName, status: "live", host_heartbeat_at: now }, "return=representation");
           const stream = Array.isArray(created) ? created[0] : created;
           if (!stream || !UUID_PATTERN.test(stream.id)) throw new HttpError(502, "No se pudo crear la sesión del directo.");
+          const displayName = await getLiveKitDisplayName(config, token, user);
           sendJson(response, 201, {
             streamId: stream.id, groupId: stream.group_id, title: stream.title, roomName,
             liveKitUrl: config.livekitUrl,
-            token: createLiveKitAccessToken(config, user.id, roomName, { canPublish: true }),
-            isHost: true
+            token: createLiveKitAccessToken(config, user.id, roomName, { canPublish: true, canPublishData: true, name: displayName }),
+            isHost: true, isSpeaker: true, username: displayName
           });
           return;
         }
@@ -927,12 +936,115 @@ async function createServer(options = {}) {
           const heartbeat = Date.parse(stream.host_heartbeat_at || "");
           if (!Number.isFinite(heartbeat) || heartbeat < Date.now() - 60000) throw new HttpError(410, "El anfitrión se ha desconectado. Este directo ya no está activo.");
           const isHost = stream.host_id === user.id;
+          const participantRows = await supabaseRequest(config, token, "rpc/list_group_live_participants", "POST", {
+            p_stream_id: stream.id
+          });
+          const ownParticipant = (Array.isArray(participantRows) ? participantRows : [])
+            .find(row => row.user_id === user.id);
+          const isSpeaker = isHost || ownParticipant?.status === "accepted";
+          const displayName = await getLiveKitDisplayName(config, token, user);
           sendJson(response, 200, {
             streamId: stream.id, groupId: stream.group_id, title: stream.title, roomName: stream.room_name,
             liveKitUrl: config.livekitUrl,
-            token: createLiveKitAccessToken(config, user.id, stream.room_name, { canPublish: isHost }),
-            isHost
+            token: createLiveKitAccessToken(config, user.id, stream.room_name, {
+              canPublish: isSpeaker, canPublishData: true, name: displayName
+            }),
+            isHost, isSpeaker, participantStatus: isHost ? "accepted" : (ownParticipant?.status || "viewer"),
+            username: displayName
           });
+          return;
+        }
+
+        if (pathname === "/api/live-stream/participants") {
+          if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          const body = await readJsonBody(request);
+          if (!body || typeof body.streamId !== "string" || !UUID_PATTERN.test(body.streamId)) {
+            throw new HttpError(400, "La sesión del directo no es válida.");
+          }
+          const rows = await supabaseRequest(config, token,
+            `group_live_streams?select=id,group_id,status&id=eq.${encodeURIComponent(body.streamId)}&status=eq.live&limit=1`);
+          const stream = Array.isArray(rows) ? rows[0] : null;
+          if (!stream || !await isGroupMember(config, token, user.id, stream.group_id)) {
+            throw new HttpError(403, "Solo los miembros del grupo pueden ver a los participantes.");
+          }
+          const participants = await supabaseRequest(config, token, "rpc/list_group_live_participants", "POST", {
+            p_stream_id: stream.id
+          });
+          sendJson(response, 200, Array.isArray(participants) ? participants : []);
+          return;
+        }
+
+        if (pathname === "/api/live-stream/members") {
+          if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          const body = await readJsonBody(request);
+          if (!body || typeof body.streamId !== "string" || !UUID_PATTERN.test(body.streamId)) {
+            throw new HttpError(400, "La sesión del directo no es válida.");
+          }
+          const rows = await supabaseRequest(config, token,
+            `group_live_streams?select=id,group_id,host_id,status&id=eq.${encodeURIComponent(body.streamId)}&status=eq.live&limit=1`);
+          const stream = Array.isArray(rows) ? rows[0] : null;
+          if (!stream || stream.host_id !== user.id) {
+            throw new HttpError(403, "Solo el anfitrión puede invitar miembros al escenario.");
+          }
+          const members = await supabaseRequest(config, token,
+            `group_memberships?select=user_id&group_id=eq.${encodeURIComponent(stream.group_id)}`);
+          const memberIds = [...new Set((Array.isArray(members) ? members : [])
+            .map(row => row.user_id).filter(id => UUID_PATTERN.test(id) && id !== user.id))];
+          if (!memberIds.length) { sendJson(response, 200, []); return; }
+          const profiles = await supabaseRequest(config, token,
+            `profiles?select=user_id,username&user_id=in.(${memberIds.join(",")})`);
+          const names = new Map((Array.isArray(profiles) ? profiles : [])
+            .map(profile => [profile.user_id, profile.username || "Miembro"]));
+          const participants = await supabaseRequest(config, token, "rpc/list_group_live_participants", "POST", {
+            p_stream_id: stream.id
+          });
+          const statuses = new Map((Array.isArray(participants) ? participants : [])
+            .map(item => [item.user_id, item.status]));
+          sendJson(response, 200, memberIds.map(userId => ({
+            user_id: userId,
+            username: names.get(userId) || "Miembro",
+            status: statuses.get(userId) || "viewer"
+          })));
+          return;
+        }
+
+        if (pathname === "/api/live-stream/participant") {
+          if (request.method !== "POST") throw new HttpError(405, "Método no permitido.");
+          const body = await readJsonBody(request);
+          const actions = new Set(["request", "invite", "approve", "reject", "accept", "decline", "leave"]);
+          if (!body || typeof body.streamId !== "string" || !UUID_PATTERN.test(body.streamId) ||
+              !actions.has(body.action)) {
+            throw new HttpError(400, "La solicitud de participación no es válida.");
+          }
+          const targetUserId = ["request", "accept", "decline", "leave"].includes(body.action)
+            ? user.id
+            : body.userId;
+          if (!UUID_PATTERN.test(String(targetUserId || ""))) {
+            throw new HttpError(400, "Selecciona un miembro válido del grupo.");
+          }
+          const streamRows = await supabaseRequest(config, token,
+            `group_live_streams?select=id,group_id,host_id,status&id=eq.${encodeURIComponent(body.streamId)}&status=eq.live&limit=1`);
+          const stream = Array.isArray(streamRows) ? streamRows[0] : null;
+          if (!stream || !await isGroupMember(config, token, user.id, stream.group_id)) {
+            throw new HttpError(403, "Solo los miembros del grupo pueden gestionar el escenario.");
+          }
+          if (["invite", "approve", "reject"].includes(body.action) && stream.host_id !== user.id) {
+            throw new HttpError(403, "Solo el anfitrión puede gestionar las invitaciones.");
+          }
+          if (body.action === "invite" && targetUserId === stream.host_id) {
+            throw new HttpError(400, "El anfitrión ya está en el escenario.");
+          }
+          const result = await supabaseRequest(config, token, "rpc/manage_group_live_participant", "POST", {
+            p_stream_id: stream.id,
+            p_target_user_id: targetUserId,
+            p_action: body.action
+          });
+          if (!result || result.ok !== true) {
+            const status = Number.isInteger(result?.status) ? result.status : 502;
+            sendJson(response, status, { error: result?.error || "No se pudo actualizar la participación." });
+            return;
+          }
+          sendJson(response, 200, result.participant || { ok: true });
           return;
         }
 
@@ -987,7 +1099,13 @@ async function createServer(options = {}) {
           if (messageType === "reaction" && !allowedReactions.includes(content)) throw new HttpError(400, "La reacción no es válida.");
           const saved = await supabaseRequest(config, token, "group_live_chat?select=id,stream_id,author_id,message_type,content,created_at",
             "POST", { stream_id: stream.id, group_id: stream.group_id, author_id: user.id, message_type: messageType, content }, "return=representation");
-          sendJson(response, 201, Array.isArray(saved) ? saved[0] : saved);
+          const profileRows = await supabaseRequest(config, token,
+            `profiles?select=username&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
+          const savedMessage = Array.isArray(saved) ? saved[0] : saved;
+          sendJson(response, 201, {
+            ...savedMessage,
+            username: Array.isArray(profileRows) ? (profileRows[0]?.username || "Miembro") : "Miembro"
+          });
           return;
         }
 
