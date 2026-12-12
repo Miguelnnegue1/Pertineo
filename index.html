@@ -3546,7 +3546,14 @@
       room.on(livekit.RoomEvent.TrackUnsubscribed,(track)=>track.detach());
       room.on(livekit.RoomEvent.ParticipantConnected,updateLiveViewerCount);
       room.on(livekit.RoomEvent.ParticipantDisconnected,updateLiveViewerCount);
-      room.on(livekit.RoomEvent.Disconnected,()=>updateLiveViewerCount());
+      room.on(livekit.RoomEvent.Disconnected,()=>{
+        updateLiveViewerCount();
+        if (liveRoomSession?.room===room) {
+          const wasHost=liveRoomSession.isHost;
+          showToast("Se perdió la conexión con el directo.");
+          void leaveLiveRoom(wasHost);
+        }
+      });
       try {
         await room.connect(credentials.liveKitUrl,credentials.token,{autoSubscribe:true});
         if (isHost) {
