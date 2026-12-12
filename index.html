@@ -1670,8 +1670,12 @@
     let liveStreamData = [];
     let liveRoomSession = null;
     let liveChatTimer = null;
+    let liveParticipantTimer = null;
     let liveHeartbeatTimer = null;
     let liveStreamRefreshTimer = null;
+    let liveParticipantsData = [];
+    let liveMembersData = [];
+    const liveChatMessageIds = new Set();
     let liveMicEnabled = true;
     let liveCameraEnabled = true;
     let replyToMessageId = null;
@@ -3519,26 +3523,147 @@
       }
       box.innerHTML=rows.map(stream=>{
         const group=getGroup(stream.group_id);
-        return `<button class="live-stream-card" type="button" data-join-live="${escapeHTML(stream.id)}">
+        const invited=stream.participant_status==="invited";
+        const requested=stream.participant_status==="pending";
+        const action=invited?"ACEPTAR INVITACIÓN":requested?"VER · SOLICITUD ENVIADA":"VER DIRECTO";
+        return `<button class="live-stream-card" type="button" data-join-live="${escapeHTML(stream.id)}" data-participant-status="${escapeHTML(stream.participant_status||"viewer")}">
           <span class="live-stream-pulse"></span>
           <span class="live-stream-copy"><strong>${escapeHTML(stream.title)}</strong><small translate="no">${escapeHTML(group?group.name:"Grupo PERTINEO")}</small></span>
-          <span class="live-stream-action">VER DIRECTO</span>
+          <span class="live-stream-action">${action}</span>
         </button>`;
       }).join("");
     }
-    async function loadLiveChat(streamId) {
+
+    function liveParticipantInitials(name) {
+      return String(name||"Miembro").trim().split(/\\s+/).slice(0,2).map(part=>part[0]||"").join("").toUpperCase()||"M";
+    }
+    function ensureLiveVideoTile(participant,local=false) {
+      const stage=document.getElementById("live-video-stage");
+      if (!stage) return null;
+      const identity=String(participant?.identity||participant?.user_id||"participant");
+      let tile=[...stage.querySelectorAll(".live-video-tile")].find(item=>item.dataset.identity===identity);
+      if (tile) {
+        if (local) tile.classList.add("is-local");
+        const label=tile.querySelector(".live-video-name");
+        if (label && participant?.name) label.textContent=participant.name;
+        return tile;
+      }
+      stage.querySelector(".live-stage-placeholder")?.remove();
+      tile=document.createElement("div");
+      tile.className="live-video-tile"+(local?" is-local":"");
+      tile.dataset.identity=identity;
+      const media=document.createElement("div");
+      media.className="live-video-content";
+      const avatar=document.createElement("span");
+      avatar.className="live-video-avatar";
+      avatar.textContent=liveParticipantInitials(participant?.name);
+      avatar.setAttribute("aria-hidden","true");
+      media.appendChild(avatar);
+      const label=document.createElement("div");
+      label.className="live-video-name";
+      label.textContent=participant?.name||"Miembro";
+      tile.append(media,label);
+      stage.appendChild(tile);
+      return tile;
+    }
+    function removeLiveVideoTile(identity) {
+      const stage=document.getElementById("live-video-stage");
+      if (!stage) return;
+      [...stage.querySelectorAll(".live-video-tile")].find(tile=>tile.dataset.identity===String(identity))?.remove();
+      if (!stage.querySelector(".live-video-tile")) {
+        const placeholder=document.createElement("div");
+        placeholder.className="live-stage-placeholder";
+        placeholder.textContent="Esperando a los participantes…";
+        stage.prepend(placeholder);
+      }
+    }
+    function attachLiveTrack(track,participant,local=false) {
+      if (track.kind==="audio") {
+        const bin=document.getElementById("live-audio-bin");
+        if (!bin) return;
+        const element=track.attach();
+        element.autoplay=true;
+        element.controls=false;
+        element.className="live-audio-track";
+        bin.appendChild(element);
+        return;
+      }
+      const tile=ensureLiveVideoTile(participant,local);
+      const media=tile?.querySelector(".live-video-content");
+      if (!media) return;
+      const element=track.attach();
+      element.autoplay=true;
+      element.playsInline=true;
+      element.muted=local;
+      element.className="live-video-track";
+      media.replaceChildren(element);
+    }
+
+    function appendLiveStageMessage(message) {
+      const overlay=document.getElementById("live-stage-chat-overlay");
+      if (!overlay) return;
+      const bubble=document.createElement("div");
+      bubble.className="live-stage-chat-bubble"+(message.message_type==="reaction"?" reaction":"");
+      const author=document.createElement("strong");
+      author.textContent=message.username||"Miembro";
+      bubble.appendChild(author);
+      if (message.message_type==="reaction") {
+        bubble.appendChild(document.createTextNode(" "+message.content));
+      } else {
+        bubble.appendChild(document.createTextNode(String(message.content||"")));
+      }
+      overlay.appendChild(bubble);
+      while (overlay.children.length>5) overlay.firstElementChild.remove();
+      window.setTimeout(()=>bubble.remove(),6500);
+    }
+    function appendLiveFloatingReaction(emoji) {
+      const layer=document.getElementById("live-stage-floating-reactions");
+      if (!layer) return;
+      const item=document.createElement("span");
+      item.className="live-stage-floating-reaction";
+      item.textContent=emoji;
+      layer.appendChild(item);
+      window.setTimeout(()=>item.remove(),2300);
+    }
+    function appendLiveChatMessage(message,floatOnStage=true) {
       const list=document.getElementById("live-chat-messages");
-      if (!list || !liveRoomSession || liveRoomSession.streamId!==streamId) return;
+      if (!list || !message) return;
+      const key=String(message.id||[message.author_id,message.created_at,message.content].join(":"));
+      if (liveChatMessageIds.has(key)) return;
+      liveChatMessageIds.add(key);
+      list.querySelector(".live-chat-empty")?.remove();
+      const item=document.createElement("div");
+      if (message.message_type==="reaction") {
+        item.className="live-chat-reaction";
+        const author=document.createElement("span");
+        author.textContent=message.username||"Miembro";
+        item.append(author,document.createTextNode(" "+String(message.content||"")));
+      } else {
+        item.className="live-chat-message";
+        const author=document.createElement("strong");
+        author.textContent=message.username||"Miembro";
+        const content=document.createElement("p");
+        content.textContent=String(message.content||"");
+        item.append(author,content);
+      }
+      list.appendChild(item);
+      while (list.children.length>60) list.firstElementChild.remove();
+      list.scrollTop=list.scrollHeight;
+      if (floatOnStage) appendLiveStageMessage(message);
+      if (message.message_type==="reaction" && floatOnStage) appendLiveFloatingReaction(message.content);
+    }
+    async function loadLiveChat(streamId) {
+      if (!liveRoomSession || liveRoomSession.streamId!==streamId) return;
       try {
         const messages=await localApi("/api/live-stream/chat",{action:"list",streamId});
-        const scrollBottom=list.scrollHeight-list.scrollTop-list.clientHeight<80;
-        list.innerHTML=messages.map(message=>{
-          if (message.message_type==="reaction") {
-            return `<div class="live-chat-reaction"><span>${escapeHTML(message.username||"Miembro")}</span> ${escapeHTML(message.content)}</div>`;
-          }
-          return `<div class="live-chat-message"><strong>${escapeHTML(message.username||"Miembro")}</strong><p>${escapeHTML(message.content)}</p></div>`;
-        }).join("")||'<p class="live-chat-empty">Sé la primera persona en comentar.</p>';
-        if (scrollBottom) list.scrollTop=list.scrollHeight;
+        (Array.isArray(messages)?messages:[]).forEach(message=>appendLiveChatMessage(message,false));
+      } catch {}
+    }
+    async function publishLiveChatMessage(message) {
+      if (!liveRoomSession?.room?.localParticipant?.publishData) return;
+      try {
+        const payload=new TextEncoder().encode(JSON.stringify({type:"pertineo-live-chat",message}));
+        await liveRoomSession.room.localParticipant.publishData(payload,{reliable:true,topic:"pertineo-live-chat"});
       } catch {}
     }
     function updateLiveViewerCount() {
@@ -3547,55 +3672,140 @@
       const target=document.getElementById("live-viewer-count");
       if (target) target.textContent=String(count);
     }
-    function attachLiveTrack(track, participant, local=false) {
-      const stage=document.getElementById(track.kind==="audio"?"live-audio-bin":"live-video-stage");
-      if (!stage) return;
-      const element=track.attach();
-      if (track.kind==="video") {
-        element.className="live-video-track"+(local?" is-local":"");
-        element.autoplay=true;
-        element.playsInline=true;
-        element.muted=local;
-      } else {
-        element.autoplay=true;
-        element.controls=false;
-        element.className="live-audio-track";
-      }
-      element.dataset.participant=participant.identity||"participant";
-      stage.appendChild(element);
-      const placeholder=stage.querySelector(".live-stage-placeholder");
-      if (placeholder) placeholder.remove();
+
+    function renderLiveInviteOptions() {
+      const select=document.getElementById("live-invite-select");
+      if (!select) return;
+      const activeIds=new Set(liveParticipantsData
+        .filter(item=>!item.is_host&&["accepted","invited"].includes(item.status))
+        .map(item=>item.user_id));
+      const available=liveMembersData.filter(member=>!activeIds.has(member.user_id));
+      select.innerHTML='<option value="">Invitar a un miembro del grupo…</option>'+available.map(member=>
+        `<option value="${escapeHTML(member.user_id)}" translate="no">${escapeHTML(member.username||"Miembro")}</option>`
+      ).join("");
+      const activeCount=liveParticipantsData.filter(item=>item.is_host||item.status==="accepted"||item.status==="invited").length;
+      const full=activeCount>=9;
+      select.disabled=full||!available.length;
+      const inviteButton=document.getElementById("live-invite-send");
+      if(inviteButton) inviteButton.disabled=full||!available.length;
     }
+    function renderLiveParticipants(rows) {
+      liveParticipantsData=Array.isArray(rows)?rows:[];
+      if (!liveRoomSession) return;
+      const active=liveParticipantsData.filter(item=>item.is_host||item.status==="accepted");
+      const guestCount=active.filter(item=>!item.is_host).length;
+      const count=document.getElementById("live-speaker-count");
+      if(count) count.textContent=`${guestCount}/8 invitados · ${active.length}/9 en pantalla`;
+      const stage=document.getElementById("live-video-stage");
+      const activeIds=new Set(active.map(item=>String(item.user_id)));
+      active.forEach(item=>ensureLiveVideoTile({identity:item.user_id,name:item.username},item.user_id===currentAccountUser?.id));
+      if(stage) [...stage.querySelectorAll(".live-video-tile")].forEach(tile=>{
+        if(!activeIds.has(tile.dataset.identity)) tile.remove();
+      });
+      const requests=liveRoomSession.isHost?liveParticipantsData.filter(item=>item.status==="pending"):[];
+      const requestBox=document.getElementById("live-pending-requests");
+      if(requestBox) {
+        requestBox.innerHTML=requests.map(item=>`<div class="live-pending-request">
+          <strong translate="no">${escapeHTML(item.username||"Miembro")}</strong>
+          <button type="button" data-live-approve="${escapeHTML(item.user_id)}">Aceptar</button>
+          <button type="button" class="reject" data-live-reject="${escapeHTML(item.user_id)}">Rechazar</button>
+        </div>`).join("")|| (liveRoomSession.isHost?'<span class="live-participant-request-status">No hay solicitudes pendientes.</span>':"");
+      }
+      const myStatus=liveParticipantsData.find(item=>item.user_id===currentAccountUser?.id)?.status||"viewer";
+      const requestButton=document.getElementById("live-request-stage");
+      const declineButton=document.getElementById("live-decline-invite");
+      const leaveButton=document.getElementById("live-stage-leave");
+      const statusText=document.getElementById("live-participant-request-status");
+      if(requestButton) {
+        requestButton.hidden=liveRoomSession.isHost;
+        requestButton.disabled=myStatus==="pending";
+        requestButton.textContent=myStatus==="invited"?"Aceptar invitación y subir":myStatus==="accepted"&&!liveRoomSession.isSpeaker?"Activar cámara y micrófono":myStatus==="pending"?"Solicitud enviada":"Solicitar unirme al directo";
+      }
+      if(declineButton) declineButton.hidden=liveRoomSession.isHost||myStatus!=="invited";
+      if(leaveButton) leaveButton.hidden=liveRoomSession.isHost||!liveRoomSession.isSpeaker;
+      if(statusText) {
+        statusText.hidden=liveRoomSession.isHost||!["pending","invited","accepted"].includes(myStatus);
+        statusText.textContent=myStatus==="pending"?"Solicitud enviada. El anfitrión debe aprobarla.":myStatus==="invited"?"El anfitrión te ha invitado al escenario.":myStatus==="accepted"&&!liveRoomSession.isSpeaker?"El anfitrión te ha aceptado. Activa tu cámara para aparecer en pantalla.":"";
+      }
+      renderLiveInviteOptions();
+    }
+    async function loadLiveParticipants(streamId) {
+      if (!liveRoomSession||liveRoomSession.streamId!==streamId) return;
+      try {
+        const rows=await localApi("/api/live-stream/participants",{streamId});
+        if(liveRoomSession?.streamId===streamId) renderLiveParticipants(rows);
+      } catch {}
+    }
+    async function loadLiveMembers(streamId) {
+      if (!liveRoomSession?.isHost) return;
+      try {
+        const rows=await localApi("/api/live-stream/members",{streamId});
+        liveMembersData=Array.isArray(rows)?rows:[];
+        renderLiveInviteOptions();
+      } catch {}
+    }
+    async function runLiveParticipantAction(action,userId) {
+      if(!liveRoomSession) return null;
+      const result=await localApi("/api/live-stream/participant",{streamId:liveRoomSession.streamId,action,...(userId?{userId}:{})});
+      await loadLiveParticipants(liveRoomSession.streamId);
+      return result;
+    }
+    async function reconnectLiveRoom(streamId) {
+      const credentials=await localApi("/api/live-stream/join",{streamId});
+      await openLiveRoom(credentials);
+    }
+
     async function openLiveRoom(credentials) {
-      if (!window.LivekitClient || !window.LivekitClient.Room) {
-        if (credentials.isHost) {
-          await localApi("/api/live-stream/end",{streamId:credentials.streamId}).catch(()=>{});
-        }
+      if (!window.LivekitClient||!window.LivekitClient.Room) {
+        if(credentials.isHost) await localApi("/api/live-stream/end",{streamId:credentials.streamId}).catch(()=>{});
         throw new Error("No se pudo cargar el reproductor LiveKit. Comprueba tu conexión e inténtalo de nuevo.");
       }
-      if (liveRoomSession) await leaveLiveRoom(false);
+      if(liveRoomSession) await leaveLiveRoom(false);
       const livekit=window.LivekitClient;
       const room=new livekit.Room({adaptiveStream:true,dynacast:true});
       const isHost=Boolean(credentials.isHost);
-      liveRoomSession={room,streamId:credentials.streamId,groupId:credentials.groupId,isHost,title:credentials.title};
+      const isSpeaker=Boolean(credentials.isSpeaker);
+      liveParticipantsData=[];
+      liveMembersData=[];
+      liveChatMessageIds.clear();
+      liveRoomSession={room,streamId:credentials.streamId,groupId:credentials.groupId,isHost,isSpeaker,title:credentials.title};
       document.getElementById("live-room-title").textContent=credentials.title||"Directo de grupo";
       const group=getGroup(credentials.groupId);
       document.getElementById("live-room-subtitle").textContent=group?group.name:"Solo miembros del grupo";
-      document.getElementById("live-video-stage").innerHTML='<div class="live-stage-placeholder">Conectando al directo…</div>';
+      const stage=document.getElementById("live-video-stage");
+      stage.innerHTML='<div class="live-stage-placeholder">Conectando al directo…</div><div class="live-stage-chat-overlay" id="live-stage-chat-overlay" aria-live="polite"></div><div class="live-stage-floating-reactions" id="live-stage-floating-reactions" aria-hidden="true"></div>';
       document.getElementById("live-audio-bin").innerHTML="";
       document.getElementById("live-chat-messages").innerHTML='<p class="live-chat-empty">Cargando conversación…</p>';
-      document.getElementById("live-mic-toggle").hidden=!isHost;
-      document.getElementById("live-camera-toggle").hidden=!isHost;
+      document.getElementById("live-mic-toggle").hidden=!isSpeaker;
+      document.getElementById("live-camera-toggle").hidden=!isSpeaker;
+      document.getElementById("live-stage-leave").hidden=isHost||!isSpeaker;
+      document.getElementById("live-request-stage").hidden=isHost;
+      document.getElementById("live-decline-invite").hidden=true;
       document.getElementById("live-end-button").hidden=!isHost;
+      document.getElementById("live-stage-manager").hidden=!isHost;
+      document.getElementById("live-participant-request-status").hidden=true;
       document.getElementById("live-leave").textContent=isHost?"Finalizar y salir":"Salir";
       openOverlay("live-viewer-overlay");
       room.on(livekit.RoomEvent.TrackSubscribed,(track,publication,participant)=>attachLiveTrack(track,participant,false));
-      room.on(livekit.RoomEvent.TrackUnsubscribed,(track)=>track.detach());
+      room.on(livekit.RoomEvent.TrackUnsubscribed,(track)=>{
+        const elements=track.detach();
+        (Array.isArray(elements)?elements:[elements]).filter(Boolean).forEach(element=>element.remove());
+      });
       room.on(livekit.RoomEvent.ParticipantConnected,updateLiveViewerCount);
-      room.on(livekit.RoomEvent.ParticipantDisconnected,updateLiveViewerCount);
+      room.on(livekit.RoomEvent.ParticipantDisconnected,participant=>{
+        updateLiveViewerCount();
+        removeLiveVideoTile(participant.identity);
+      });
+      room.on(livekit.RoomEvent.DataReceived,(payload,participant,kind,topic)=>{
+        if(topic&&topic!=="pertineo-live-chat") return;
+        try {
+          const packet=JSON.parse(new TextDecoder().decode(payload));
+          if(packet?.type==="pertineo-live-chat"&&packet.message) appendLiveChatMessage(packet.message,true);
+        } catch {}
+      });
       room.on(livekit.RoomEvent.Disconnected,()=>{
         updateLiveViewerCount();
-        if (liveRoomSession?.room===room) {
+        if(liveRoomSession?.room===room) {
           const wasHost=liveRoomSession.isHost;
           showToast("Se perdió la conexión con el directo.");
           void leaveLiveRoom(wasHost);
@@ -3603,48 +3813,49 @@
       });
       try {
         await room.connect(credentials.liveKitUrl,credentials.token,{autoSubscribe:true});
-        if (isHost) {
+        if(isSpeaker) {
+          ensureLiveVideoTile({identity:room.localParticipant.identity,name:room.localParticipant.name||credentials.username||"Tú"},true);
           await room.localParticipant.setCameraEnabled(true);
           await room.localParticipant.setMicrophoneEnabled(true);
           liveCameraEnabled=true;
           liveMicEnabled=true;
           const cameraSource=livekit.Track&&livekit.Track.Source?livekit.Track.Source.Camera:"camera";
           const cameraPublication=room.localParticipant.getTrackPublication(cameraSource);
-          if (cameraPublication&&cameraPublication.track) attachLiveTrack(cameraPublication.track,room.localParticipant,true);
+          if(cameraPublication?.track) attachLiveTrack(cameraPublication.track,room.localParticipant,true);
           document.getElementById("live-mic-toggle").textContent="Silenciar micrófono";
           document.getElementById("live-camera-toggle").textContent="Apagar cámara";
         }
         updateLiveViewerCount();
-        await loadLiveChat(credentials.streamId);
+        await Promise.all([loadLiveChat(credentials.streamId),loadLiveParticipants(credentials.streamId)]);
+        if(isHost) await loadLiveMembers(credentials.streamId);
         clearInterval(liveChatTimer);
-        liveChatTimer=setInterval(()=>loadLiveChat(credentials.streamId),5000);
+        liveChatTimer=setInterval(()=>loadLiveChat(credentials.streamId),2000);
+        clearInterval(liveParticipantTimer);
+        liveParticipantTimer=setInterval(()=>loadLiveParticipants(credentials.streamId),3000);
         clearInterval(liveHeartbeatTimer);
-        if (isHost) {
-          liveHeartbeatTimer=setInterval(()=>localApi("/api/live-stream/heartbeat",{streamId:credentials.streamId}).catch(()=>{}),20000);
-        }
-      } catch (error) {
+        if(isHost) liveHeartbeatTimer=setInterval(()=>localApi("/api/live-stream/heartbeat",{streamId:credentials.streamId}).catch(()=>{}),20000);
+      } catch(error) {
         const failedSession=liveRoomSession;
         liveRoomSession=null;
         clearInterval(liveChatTimer);
+        clearInterval(liveParticipantTimer);
         clearInterval(liveHeartbeatTimer);
-        liveChatTimer=null;
-        liveHeartbeatTimer=null;
-        if (isHost && failedSession) {
-          await localApi("/api/live-stream/end",{streamId:credentials.streamId}).catch(()=>{});
-        }
+        liveChatTimer=liveParticipantTimer=liveHeartbeatTimer=null;
+        if(isHost) await localApi("/api/live-stream/end",{streamId:credentials.streamId}).catch(()=>{});
+        else if(isSpeaker) await localApi("/api/live-stream/participant",{streamId:credentials.streamId,action:"leave"}).catch(()=>{});
         await room.disconnect().catch(()=>{});
         closeOverlay(document.getElementById("live-viewer-overlay"));
         throw error;
       }
     }
     async function startGroupLiveStream(groupId,title) {
-      if (!currentAccountUser || !accessToken) throw new Error("Inicia sesión antes de iniciar un directo.");
+      if(!currentAccountUser||!accessToken) throw new Error("Inicia sesión antes de iniciar un directo.");
       const credentials=await localApi("/api/live-stream/start",{groupId,title});
       await openLiveRoom(credentials);
       await loadActiveLiveStreams();
     }
     async function joinGroupLiveStream(streamId) {
-      if (!currentAccountUser || !accessToken) {
+      if(!currentAccountUser||!accessToken) {
         showToast("Inicia sesión para ver los directos de tus grupos.");
         return;
       }
@@ -3657,27 +3868,28 @@
       }
     }
     async function leaveLiveRoom(endStream=false) {
-      if (!liveRoomSession) return;
+      if(!liveRoomSession) return;
       const session=liveRoomSession;
       clearInterval(liveChatTimer);
+      clearInterval(liveParticipantTimer);
       clearInterval(liveHeartbeatTimer);
-      liveChatTimer=null;
-      liveHeartbeatTimer=null;
-      if (endStream && session.isHost) {
+      liveChatTimer=liveParticipantTimer=liveHeartbeatTimer=null;
+      if(endStream&&session.isHost) {
         try { await localApi("/api/live-stream/end",{streamId:session.streamId}); }
         catch(error) { showToast(error.message||"No se pudo finalizar el directo en el servidor."); }
+      } else if(session.isSpeaker&&!session.isHost) {
+        await localApi("/api/live-stream/participant",{streamId:session.streamId,action:"leave"}).catch(()=>{});
       }
       liveRoomSession=null;
       await session.room.disconnect().catch(()=>{});
       document.getElementById("live-video-stage").innerHTML='<div class="live-stage-placeholder">El directo ha terminado.</div>';
       document.getElementById("live-audio-bin").innerHTML="";
-      if (document.getElementById("live-viewer-overlay").classList.contains("open")) {
-        closeOverlay(document.getElementById("live-viewer-overlay"));
-      }
+      if(document.getElementById("live-viewer-overlay").classList.contains("open")) closeOverlay(document.getElementById("live-viewer-overlay"));
       await loadActiveLiveStreams();
     }
+
     document.getElementById("live-start-open").addEventListener("click",()=>{
-      if (!currentAccountUser || !accessToken) {
+      if(!currentAccountUser||!accessToken) {
         showToast("Inicia sesión y únete a un grupo para iniciar un directo.");
         setAccountMode("login");
         openOverlay("account-overlay");
@@ -3686,10 +3898,7 @@
       const joined=groups.filter(group=>group.joined);
       const select=document.getElementById("live-start-group");
       select.innerHTML=joined.map(group=>`<option value="${escapeHTML(group.id)}" translate="no">${escapeHTML(group.name)}</option>`).join("");
-      if (!joined.length) {
-        showToast("Únete a un grupo antes de iniciar un directo.");
-        return;
-      }
+      if(!joined.length) { showToast("Únete a un grupo antes de iniciar un directo."); return; }
       openOverlay("live-start-overlay");
     });
     document.getElementById("live-start-form").addEventListener("submit",async event=>{
@@ -3702,14 +3911,13 @@
         await startGroupLiveStream(groupId,title);
         event.currentTarget.reset();
         closeOverlay(document.getElementById("live-start-overlay"));
-      } catch(error) {
-        showToast(error.message||"No se pudo iniciar el directo.");
-      } finally { button.disabled=false; }
+      } catch(error) { showToast(error.message||"No se pudo iniciar el directo."); }
+      finally { button.disabled=false; }
     });
     document.getElementById("live-leave").addEventListener("click",()=>leaveLiveRoom(Boolean(liveRoomSession?.isHost)));
     document.getElementById("live-end-button").addEventListener("click",()=>leaveLiveRoom(true));
     document.getElementById("live-mic-toggle").addEventListener("click",async()=>{
-      if (!liveRoomSession?.isHost) return;
+      if(!liveRoomSession?.isSpeaker) return;
       liveMicEnabled=!liveMicEnabled;
       try {
         await liveRoomSession.room.localParticipant.setMicrophoneEnabled(liveMicEnabled);
@@ -3717,37 +3925,92 @@
       } catch { liveMicEnabled=!liveMicEnabled; showToast("No se pudo cambiar el micrófono."); }
     });
     document.getElementById("live-camera-toggle").addEventListener("click",async()=>{
-      if (!liveRoomSession?.isHost) return;
+      if(!liveRoomSession?.isSpeaker) return;
       liveCameraEnabled=!liveCameraEnabled;
       try {
         await liveRoomSession.room.localParticipant.setCameraEnabled(liveCameraEnabled);
         document.getElementById("live-camera-toggle").textContent=liveCameraEnabled?"Apagar cámara":"Activar cámara";
       } catch { liveCameraEnabled=!liveCameraEnabled; showToast("No se pudo cambiar la cámara."); }
     });
+    document.getElementById("live-request-stage").addEventListener("click",async()=>{
+      if(!liveRoomSession||liveRoomSession.isHost) return;
+      const currentStatus=liveParticipantsData.find(item=>item.user_id===currentAccountUser?.id)?.status||"viewer";
+      try {
+        if(currentStatus==="invited") {
+          await runLiveParticipantAction("accept");
+          await reconnectLiveRoom(liveRoomSession.streamId);
+        } else if(currentStatus==="accepted"&&!liveRoomSession.isSpeaker) {
+          await reconnectLiveRoom(liveRoomSession.streamId);
+        } else if(currentStatus!=="pending") {
+          await runLiveParticipantAction("request");
+          showToast("Solicitud enviada al anfitrión.");
+        }
+      } catch(error) { showToast(error.message||"No se pudo actualizar tu solicitud."); }
+    });
+    document.getElementById("live-decline-invite").addEventListener("click",async()=>{
+      try { await runLiveParticipantAction("decline"); showToast("Has rechazado la invitación."); }
+      catch(error) { showToast(error.message||"No se pudo rechazar la invitación."); }
+    });
+    document.getElementById("live-stage-leave").addEventListener("click",async()=>{
+      if(!liveRoomSession||liveRoomSession.isHost) return;
+      const streamId=liveRoomSession.streamId;
+      try {
+        await localApi("/api/live-stream/participant",{streamId,action:"leave"});
+        await leaveLiveRoom(false);
+        await joinGroupLiveStream(streamId);
+      } catch(error) { showToast(error.message||"No se pudo abandonar el escenario."); }
+    });
+    document.getElementById("live-pending-requests").addEventListener("click",async event=>{
+      const approve=event.target.closest("[data-live-approve]");
+      const reject=event.target.closest("[data-live-reject]");
+      if(!approve&&!reject) return;
+      try {
+        await runLiveParticipantAction(approve?"approve":"reject",(approve||reject).dataset.liveApprove||(approve||reject).dataset.liveReject);
+        showToast(approve?"Miembro aceptado en el escenario.":"Solicitud rechazada.");
+      } catch(error) { showToast(error.message||"No se pudo gestionar la solicitud."); }
+    });
+    document.getElementById("live-invite-send").addEventListener("click",async()=>{
+      const select=document.getElementById("live-invite-select");
+      if(!liveRoomSession?.isHost||!select.value) return;
+      try {
+        const invited=await runLiveParticipantAction("invite",select.value);
+        showToast(`Invitación enviada a ${invited.username||"un miembro"}.`);
+        await loadLiveMembers(liveRoomSession.streamId);
+      } catch(error) { showToast(error.message||"No se pudo invitar al miembro."); }
+    });
     document.getElementById("live-chat-form").addEventListener("submit",async event=>{
       event.preventDefault();
-      if (!liveRoomSession) return;
+      if(!liveRoomSession) return;
       const input=document.getElementById("live-chat-input");
       const content=input.value.trim();
-      if (!content) return;
+      if(!content) return;
       try {
-        await localApi("/api/live-stream/chat",{action:"send",streamId:liveRoomSession.streamId,type:"comment",content});
+        const message=await localApi("/api/live-stream/chat",{action:"send",streamId:liveRoomSession.streamId,type:"comment",content});
+        appendLiveChatMessage(message,true);
         input.value="";
-        await loadLiveChat(liveRoomSession.streamId);
+        await publishLiveChatMessage(message);
       } catch(error) { showToast(error.message||"No se pudo enviar el comentario."); }
     });
     document.querySelectorAll("[data-live-reaction]").forEach(button=>{
       button.addEventListener("click",async()=>{
-        if (!liveRoomSession) return;
+        if(!liveRoomSession) return;
         try {
-          await localApi("/api/live-stream/chat",{action:"send",streamId:liveRoomSession.streamId,type:"reaction",content:button.dataset.liveReaction});
-          await loadLiveChat(liveRoomSession.streamId);
+          const message=await localApi("/api/live-stream/chat",{action:"send",streamId:liveRoomSession.streamId,type:"reaction",content:button.dataset.liveReaction});
+          appendLiveChatMessage(message,true);
+          await publishLiveChatMessage(message);
         } catch(error) { showToast(error.message||"No se pudo enviar la reacción."); }
       });
     });
-    document.getElementById("live-stream-list").addEventListener("click",event=>{
+    document.getElementById("live-stream-list").addEventListener("click",async event=>{
       const button=event.target.closest("[data-join-live]");
-      if (button) joinGroupLiveStream(button.dataset.joinLive);
+      if(!button) return;
+      const streamId=button.dataset.joinLive;
+      try {
+        if(button.dataset.participantStatus==="invited") {
+          await localApi("/api/live-stream/participant",{streamId,action:"accept"});
+        }
+        await joinGroupLiveStream(streamId);
+      } catch(error) { showToast(error.message||"No se pudo aceptar la invitación."); }
     });
     window.addEventListener("pagehide",()=>{
       if (liveRoomSession?.isHost && accessToken) {
