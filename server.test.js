@@ -895,13 +895,17 @@ test("HTML has local Supabase config, no CDN Supabase SDK, and schema protects c
     `${authErrorFunction}; this.accountAuthErrorMessage=accountAuthErrorMessage;`,
     authErrorContext
   );
-  assert.equal(
+  assert.match(
     authErrorContext.accountAuthErrorMessage({code:"email_exists"}),
-    "Ya existe una cuenta con ese correo. Inicia sesión en lugar de crear otra."
+    /^Ya existe una cuenta con ese correo\. Inicia sesión en lugar de crear otra\. \[código email_exists\]$/
   );
   assert.match(
     authErrorContext.accountAuthErrorMessage({status:422,code:"unexpected_auth_code"}),
-    /HTTP 422, código unexpected_auth_code/
+    /HTTP 422 · código unexpected_auth_code/
+  );
+  assert.match(
+    authErrorContext.accountAuthErrorMessage({status:502,code:"smtp_rejected",serverMessage:"SMTP authentication failed"}),
+    /SMTP authentication failed/
   );
   assert.match(html,/mock-public-anon-key/);
   assert.doesNotMatch(html,/cdn\.jsdelivr\.net\/npm\/@supabase|createClient/);
@@ -932,6 +936,12 @@ test("HTML has local Supabase config, no CDN Supabase SDK, and schema protects c
   assert.ok(accountForm);
   assert.match(accountForm,/type="email"/);
   assert.match(accountForm,/id="google-sign-in"/);
+  assert.match(accountForm,/id="send-login-code"/);
+  assert.match(html,/function getAuthRedirectTo\(\)/);
+  assert.match(html,/async function handleNativeAuthCallback\(callbackUrl\)/);
+  assert.match(html,/otp\?redirect_to=/);
+  assert.match(html,/create_user:false/);
+  assert.match(html,/const repeatedSignup=/);
   assert.doesNotMatch(accountForm,/phone|SMS|tel[eé]fono/i);
   assert.match(page.headers.get("content-security-policy")||"",/firebaseinstallations\.googleapis\.com/);
   assert.match(page.headers.get("content-security-policy")||"",/https:\/\/\*\.google-analytics\.com/);
@@ -982,7 +992,7 @@ test("Supabase config is injected into the page, but no service-role value is av
 test("email signup verification survives restart and verified sessions persist", async () => {
   const html=await fs.readFile(path.join(__dirname,"index.html"),"utf8");
   const functions=[
-    html.match(/    function savePendingVerification\(identity\) \{[\s\S]*?\n    \}/)?.[0],
+    html.match(/    function savePendingVerification\(identity, type="signup"\) \{[\s\S]*?\n    \}/)?.[0],
     html.match(/    function restorePendingVerification\(\) \{[\s\S]*?\n    \}/)?.[0],
     html.match(/    function setSession\(session\) \{[\s\S]*?\n    \}/)?.[0]
   ];
@@ -1016,6 +1026,12 @@ test("email signup verification survives restart and verified sessions persist",
   const pending=restarted.auth.restorePendingVerification();
   assert.equal(pending.identity,"person@example.com");
   assert.equal(pending.type,"signup");
+
+  const loginPendingContext=createContext();
+  loginPendingContext.auth.savePendingVerification("person@example.com","email");
+  const restoredLoginPending=createContext().auth.restorePendingVerification();
+  assert.equal(restoredLoginPending.identity,"person@example.com");
+  assert.equal(restoredLoginPending.type,"email");
 
   restarted.auth.setSession({
     access_token:"access-token",
@@ -1052,6 +1068,9 @@ test("email signup verification survives restart and verified sessions persist",
   assert.equal(elements["switch-account-mode"].textContent,"Ya confirmé mi correo");
   modeContext.setMode("login");
   assert.equal(elements["switch-account-mode"].textContent,"Volver a verificar correo");
+  assert.equal(elements["send-login-code"].hidden,false);
+  modeContext.setMode("verify");
+  assert.equal(elements["send-login-code"].hidden,true);
 });
 
 test("profile chip shows the signed-in name and selected avatar", async () => {
