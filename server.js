@@ -518,7 +518,7 @@ async function getLiveKitDisplayName(config, token, user) {
   const rows = await supabaseRequest(config, token,
     `profiles?select=username&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
   const profile = Array.isArray(rows) ? rows[0] : null;
-  const fallback = user.user_metadata?.username || user.user_metadata?.full_name || "Miembro";
+  const fallback = user.user_metadata?.username || "Miembro";
   const value = typeof profile?.username === "string" && profile.username.trim()
     ? profile.username.trim()
     : String(fallback).trim();
