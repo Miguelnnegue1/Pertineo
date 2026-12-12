@@ -2165,7 +2165,8 @@
     }
     function accountAuthErrorMessage(error) {
       if (error && error.name === "TypeError") {
-        return "No se pudo conectar con Supabase. Comprueba que esté iniciado y que SUPABASE_URL y SUPABASE_ANON_KEY sean correctas.";
+        const networkDetail=String(error.message||"").replace(/[\r\n\t]+/g," ").slice(0,200);
+        return `No se pudo conectar con Supabase. Comprueba la red y la URL del proyecto.${networkDetail?` Detalle de conexión: ${networkDetail}`:""}`;
       }
       const messages = {
         email_provider_disabled:"El inicio con correo está desactivado en la configuración de Supabase.",
