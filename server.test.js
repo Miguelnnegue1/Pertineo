@@ -912,6 +912,7 @@ test("HTML has local Supabase config, no CDN Supabase SDK, and schema protects c
   assert.match(html,/const APP_SETTINGS_KEY = "pertineo\.preferences"/);
   assert.match(html,/localStorage\.getItem\(APP_SETTINGS_KEY\)/);
   assert.match(html,/id="settings-profile-visibility"/);
+  assert.doesNotMatch(html,/sidebar-note|Tu conocimiento te conecta|cada interés compartido/);
   assert.match(html,/id="settings-auto-download"/);
   assert.match(html,/id="settings-theme"/);
   assert.match(html,/id="settings-chat-font-size"/);
