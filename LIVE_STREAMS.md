@@ -24,8 +24,8 @@ Para una instancia propia se necesita un dominio con TLS válido y puertos WebRT
 
 En Supabase → SQL Editor, ejecuta en este orden los dos archivos del repositorio:
 
-1. `supabase/migrations/20261212120000_group_live_streams.sql`
-2. `supabase/migrations/20261212163000_group_live_speakers.sql`
+1. `supabase/migrations/20261212180214_group_live_streams.sql`
+2. `supabase/migrations/20261212180220_group_live_speakers.sql`
 
 La primera crea las sesiones y el chat. La segunda crea `group_live_participants` y las funciones protegidas para solicitar un sitio, invitar, aceptar/rechazar solicitudes, aceptar/rechazar invitaciones y listar el escenario.
 
