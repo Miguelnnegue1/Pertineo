@@ -16,7 +16,7 @@ Configura estas variables en Render, servicio `pertineo`:
 - `LIVEKIT_API_KEY`
 - `LIVEKIT_API_SECRET`
 
-Las credenciales deben permanecer únicamente en el servidor. No las introduzcas en `index.html`, el navegador ni el repositorio.
+Las credenciales deben permanecer únicamente en el servidor. No las introduzcas en `index.html`, el navegador ni el repositorio. Para el servidor local de Windows, añade las mismas tres variables al archivo `.env` de la carpeta de la aplicación.
 
 Para una instancia propia se necesita un dominio con TLS válido y puertos WebRTC/UDP accesibles. LiveKit incluye opciones TURN; revisa la guía oficial de despliegue antes de abrir el servicio a Internet.
 
@@ -48,9 +48,11 @@ No ejecutes la migración desde un cliente público ni expongas una service-role
 1. Un miembro inicia un directo en un grupo.
 2. Otro miembro del mismo grupo entra como espectador y ve el vídeo/audio.
 3. Un miembro de otro grupo intenta entrar: el servidor debe devolver 403.
+4. Inicia un segundo directo simultáneo en el mismo grupo: la base de datos debe impedirlo.
+5. Deja una emisión sin heartbeat durante más de 60 segundos e inicia otra: la función de limpieza debe cerrar la sesión anterior.
 4. El espectador comenta y envía reacciones; el anfitrión y otros espectadores los reciben.
-5. El anfitrión finaliza el directo y ya no se permite entrar.
-6. Comprueba permisos de cámara/micrófono en Android, Windows y los navegadores compatibles.
+7. El anfitrión finaliza el directo y ya no se permite entrar.
+8. Comprueba permisos de cámara/micrófono en Android, Windows y los navegadores compatibles.
 
 ## Referencias oficiales
 
