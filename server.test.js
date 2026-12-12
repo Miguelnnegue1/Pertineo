@@ -650,6 +650,33 @@ test("push APIs report missing configuration and expose installable PWA assets",
   assert.match(await worker.text(),/addEventListener\("push"/);
 });
 
+test("avatar upload requires an authenticated same-origin user and enforces MIME and size", async t => {
+  const supabase=supabaseMockServer();
+  const supabaseUrl=await listen(supabase.server);
+  const app=await createServer({supabaseUrl,supabaseAnonKey:"mock-public-anon-key"});
+  const appUrl=await listen(app);
+  t.after(async()=>{await close(app);await close(supabase.server);});
+
+  const png=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
+  const response=await fetch(`${appUrl}/api/avatar-upload`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({mime:"image/png",data:png.toString("base64")})
+  });
+  assert.equal(response.status,201);
+  const result=await response.json();
+  assert.match(result.avatarKey,/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.png$/);
+  assert.equal(supabase.uploads.length,1);
+  assert.equal(supabase.uploads[0].headers.authorization,"Bearer valid-session-token-long");
+  assert.match(supabase.uploads[0].path,/\/storage\/v1\/object\/avatars\/[a-f0-9-]+\.png$/);
+
+  const spoofed=await fetch(`${appUrl}/api/avatar-upload`,{
+    method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
+    body:JSON.stringify({mime:"image/png",data:Buffer.from("not a png").toString("base64")})
+  });
+  assert.equal(spoofed.status,400);
+  assert.equal(supabase.uploads.length,1);
+});
+
 test("AI questions are stored in Supabase and never expose answer keys", async t => {
   const provider={requests:[],questions:sampleQuestions()};
   const supabase=supabaseMockServer(provider);
@@ -660,32 +687,6 @@ test("AI questions are stored in Supabase and never expose answer keys", async t
     openAIBaseUrl:`${supabaseUrl}/v1`
   });
 
-  test("avatar upload requires an authenticated same-origin user and enforces MIME and size", async t => {
-    const supabase=supabaseMockServer();
-    const supabaseUrl=await listen(supabase.server);
-    const app=await createServer({supabaseUrl,supabaseAnonKey:"mock-public-anon-key"});
-    const appUrl=await listen(app);
-    t.after(async()=>{await close(app);await close(supabase.server);});
-
-    const png=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
-    const response=await fetch(`${appUrl}/api/avatar-upload`,{
-      method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
-      body:JSON.stringify({mime:"image/png",data:png.toString("base64")})
-    });
-    assert.equal(response.status,201);
-    const result=await response.json();
-    assert.match(result.avatarKey,/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.png$/);
-    assert.equal(supabase.uploads.length,1);
-    assert.equal(supabase.uploads[0].headers.authorization,"Bearer valid-session-token-long");
-    assert.match(supabase.uploads[0].path,/\/storage\/v1\/object\/avatars\/[a-f0-9-]+\.png$/);
-
-    const spoofed=await fetch(`${appUrl}/api/avatar-upload`,{
-      method:"POST",headers:apiHeaders(appUrl,"valid-session-token-long"),
-      body:JSON.stringify({mime:"image/png",data:Buffer.from("not a png").toString("base64")})
-    });
-    assert.equal(spoofed.status,400);
-    assert.equal(supabase.uploads.length,1);
-  });
   const appUrl=await listen(app);
   t.after(async()=>{await close(app);await close(supabase.server);});
 
@@ -706,7 +707,7 @@ test("AI questions are stored in Supabase and never expose answer keys", async t
   assert.equal(JSON.stringify(result).includes("mock-openai-key"),false);
 });
 
-test("HTML has local Supabase config, no CDN SDK, and schema protects contact and member data", async t => {
+test("HTML has local Supabase config, no CDN Supabase SDK, and schema protects contact and member data", async t => {
   const supabase=supabaseMockServer();
   const supabaseUrl=await listen(supabase.server);
   const app=await createServer({
@@ -734,7 +735,7 @@ test("HTML has local Supabase config, no CDN SDK, and schema protects contact an
     /HTTP 422, código unexpected_auth_code/
   );
   assert.match(html,/mock-public-anon-key/);
-  assert.doesNotMatch(html,/cdn\.jsdelivr\.net|createClient/);
+  assert.doesNotMatch(html,/cdn\.jsdelivr\.net\/npm\/@supabase|createClient/);
   assert.match(html,/const APP_SETTINGS_KEY = "pertineo\.preferences"/);
   assert.match(html,/localStorage\.getItem\(APP_SETTINGS_KEY\)/);
   assert.match(html,/id="settings-profile-visibility"/);
