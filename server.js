@@ -1140,14 +1140,16 @@ async function createServer(options = {}) {
               let saved = false;
               let lastDuplicateError = null;
               for (let generationAttempt = 0; generationAttempt < 4 && !saved; generationAttempt++) {
-                questions = await generateQuestions({ topic, category, reference, previousQuestions: history }, config);
                 try {
+                  questions = await generateQuestions({ topic, category, reference, previousQuestions: history }, config);
                   await saveQuestions(config, token, body.groupId, questions);
                   saved = true;
-                } catch (saveError) {
-                  const message = saveError instanceof Error ? saveError.message : String(saveError);
-                  if (!/QUESTION_ALREADY_USED|duplicate key|23505/i.test(message)) throw saveError;
-                  lastDuplicateError = saveError;
+                } catch (generationOrSaveError) {
+                  const message = generationOrSaveError instanceof Error
+                    ? generationOrSaveError.message
+                    : String(generationOrSaveError);
+                  if (!/QUESTION_ALREADY_USED|duplicate key|23505/i.test(message)) throw generationOrSaveError;
+                  lastDuplicateError = generationOrSaveError;
                   const refreshedHistory = await supabaseRequest(config, token,
                     "rpc/list_group_quiz_question_history", "POST", { p_group_id: body.groupId });
                   history.splice(0, history.length, ...(Array.isArray(refreshedHistory) ? refreshedHistory : []));
