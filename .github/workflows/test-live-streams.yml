@@ -57,6 +57,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package-lock.json
           git commit -m "[deps] Apply compatible npm audit fixes [skip ci]"
+          git restore --worktree --staged .
+          git clean -fd
           git fetch origin main
           git rebase origin/main
           git push origin HEAD:main
