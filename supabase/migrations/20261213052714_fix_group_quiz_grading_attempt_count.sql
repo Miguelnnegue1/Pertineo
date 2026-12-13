@@ -134,3 +134,88 @@ create index if not exists idx_live_guests_group_id on public.live_guests (group
 create index if not exists idx_live_guests_host_id on public.live_guests (host_id);
 create index if not exists idx_quiz_attempts_user_id on public.quiz_attempts (user_id);
 create index if not exists idx_sticker_favoritos_group_id on public.sticker_favoritos (group_id);
+
+
+-- Split ALL policies so public/member SELECT policies do not overlap with write policies.
+DO $split_policies$
+DECLARE
+  v_owner_using text;
+  v_owner_check text;
+  v_vote_using text;
+  v_vote_check text;
+BEGIN
+  SELECT qual, with_check INTO v_owner_using, v_owner_check
+  FROM pg_policies
+  WHERE schemaname='public' AND tablename='quiz_questions'
+    AND policyname='group owners manage questions';
+  IF v_owner_using IS NOT NULL AND v_owner_check IS NOT NULL THEN
+    DROP POLICY IF EXISTS "group owners manage questions" ON public.quiz_questions;
+    CREATE POLICY "owners insert quiz questions" ON public.quiz_questions
+      FOR INSERT TO authenticated WITH CHECK (EXISTS (
+        SELECT 1 FROM public.groups g
+        WHERE g.id = quiz_questions.group_id AND g.owner_id = (SELECT auth.uid())
+      ));
+    CREATE POLICY "owners update quiz questions" ON public.quiz_questions
+      FOR UPDATE TO authenticated USING (EXISTS (
+        SELECT 1 FROM public.groups g
+        WHERE g.id = quiz_questions.group_id AND g.owner_id = (SELECT auth.uid())
+      )) WITH CHECK (EXISTS (
+        SELECT 1 FROM public.groups g
+        WHERE g.id = quiz_questions.group_id AND g.owner_id = (SELECT auth.uid())
+      ));
+    CREATE POLICY "owners delete quiz questions" ON public.quiz_questions
+      FOR DELETE TO authenticated USING (EXISTS (
+        SELECT 1 FROM public.groups g
+        WHERE g.id = quiz_questions.group_id AND g.owner_id = (SELECT auth.uid())
+      ));
+  END IF;
+
+  SELECT qual, with_check INTO v_vote_using, v_vote_check
+  FROM pg_policies
+  WHERE schemaname='public' AND tablename='group_poll_votes'
+    AND policyname='members vote on group polls';
+  IF v_vote_using IS NOT NULL AND v_vote_check IS NOT NULL THEN
+    DROP POLICY IF EXISTS "members vote on group polls" ON public.group_poll_votes;
+    CREATE POLICY "members insert poll votes" ON public.group_poll_votes
+      FOR INSERT TO authenticated WITH CHECK (
+        user_id = (SELECT auth.uid()) AND EXISTS (
+          SELECT 1 FROM public.group_messages gm
+          JOIN public.group_memberships m USING (group_id)
+          WHERE gm.id = group_poll_votes.message_id
+            AND gm.content_type = 'poll'
+            AND m.user_id = (SELECT auth.uid())
+            AND group_poll_votes.option_index < jsonb_array_length(gm.payload -> 'options')
+        )
+      );
+    CREATE POLICY "members update poll votes" ON public.group_poll_votes
+      FOR UPDATE TO authenticated USING (
+        user_id = (SELECT auth.uid()) AND EXISTS (
+          SELECT 1 FROM public.group_messages gm
+          JOIN public.group_memberships m USING (group_id)
+          WHERE gm.id = group_poll_votes.message_id
+            AND gm.content_type = 'poll'
+            AND m.user_id = (SELECT auth.uid())
+        )
+      ) WITH CHECK (
+        user_id = (SELECT auth.uid()) AND EXISTS (
+          SELECT 1 FROM public.group_messages gm
+          JOIN public.group_memberships m USING (group_id)
+          WHERE gm.id = group_poll_votes.message_id
+            AND gm.content_type = 'poll'
+            AND m.user_id = (SELECT auth.uid())
+            AND group_poll_votes.option_index < jsonb_array_length(gm.payload -> 'options')
+        )
+      );
+    CREATE POLICY "members delete poll votes" ON public.group_poll_votes
+      FOR DELETE TO authenticated USING (
+        user_id = (SELECT auth.uid()) AND EXISTS (
+          SELECT 1 FROM public.group_messages gm
+          JOIN public.group_memberships m USING (group_id)
+          WHERE gm.id = group_poll_votes.message_id
+            AND gm.content_type = 'poll'
+            AND m.user_id = (SELECT auth.uid())
+        )
+      );
+  END IF;
+END;
+$split_policies$;
