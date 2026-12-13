@@ -3321,7 +3321,7 @@
         index: 0,
         answers: Array(questions.length).fill(null),
         passing: Math.ceil(questions.length*.7),
-        seconds: 30,
+        seconds: 15,
         grading: false,
         result: null,
         error: null
@@ -3371,17 +3371,12 @@
       const testLabel = custom ? "Preguntas elegidas por quien creó el grupo" : "Test temático generado por IA";
       const testHint = "Respuestas correctas protegidas por RLS y la función SQL";
       const subject = custom ? "Test personal del grupo" : `Tema: ${group.testConfig?.topic || group.name}`;
-      content.innerHTML = `<div class="quiz-screen"><header class="quiz-header"><button class="quiz-back" data-nav="explore" aria-label="Volver a grupos">${icon.back}</button><span class="quiz-group-title" translate="no">${escapeHTML(group.name)}</span><span class="quiz-timer" id="quiz-clock">0:${String(quiz.seconds).padStart(2,"0")}</span></header><div class="quiz-progress-top"><span>Pregunta ${quiz.index+1} de ${quiz.questions.length}</span><span>Necesitas ${quiz.passing} aciertos</span></div><div class="quiz-progress"><div class="quiz-progress-fill" style="width:${progress}%"></div></div><div class="quiz-question-card"><div class="quiz-topic">${testLabel}</div><div class="quiz-subject" translate="no">${escapeHTML(subject)}</div><h2 class="quiz-question" translate="no">${escapeHTML(question.q)}</h2></div><div class="quiz-answers">${question.a.map((answer,index)=>`<button class="quiz-answer ${quiz.answers[quiz.index]===index?"chosen":""}" data-answer="${index}" aria-pressed="${quiz.answers[quiz.index]===index}"><span class="answer-dot">${letters[index]}</span><span translate="no">${escapeHTML(answer)}</span></button>`).join("")}</div><div class="quiz-footer"><span class="quiz-hint">${testHint}</span><button class="primary-button" id="quiz-next" ${quiz.answers[quiz.index]===null?"disabled":""}>${quiz.index===quiz.questions.length-1?"Finalizar":"Siguiente"}</button></div></div>`;
+      content.innerHTML = `<div class="quiz-screen"><header class="quiz-header"><button class="quiz-back" data-nav="explore" aria-label="Volver a grupos">${icon.back}</button><span class="quiz-group-title" translate="no">${escapeHTML(group.name)}</span><span class="quiz-timer" id="quiz-clock">0:${String(quiz.seconds).padStart(2,"0")}</span></header><div class="quiz-progress-top"><span>Pregunta ${quiz.index+1} de ${quiz.questions.length}</span><span>Necesitas ${quiz.passing} aciertos</span></div><div class="quiz-progress"><div class="quiz-progress-fill" style="width:${progress}%"></div></div><div class="quiz-question-card"><div class="quiz-topic">${testLabel}</div><div class="quiz-subject" translate="no">${escapeHTML(subject)}</div><h2 class="quiz-question" translate="no">${escapeHTML(question.q)}</h2></div><div class="quiz-answers">${question.a.map((answer,index)=>`<button class="quiz-answer ${quiz.answers[quiz.index]===index?"chosen":""}" data-answer="${index}" aria-pressed="${quiz.answers[quiz.index]===index}"><span class="answer-dot">${letters[index]}</span><span translate="no">${escapeHTML(answer)}</span></button>`).join("")}</div><div class="quiz-footer"><span class="quiz-hint">${testHint} · Selecciona una respuesta para continuar.</span></div></div>`;
       content.querySelectorAll("[data-answer]").forEach(button => button.addEventListener("click", () => {
+        if (!quiz || quiz.answers[quiz.index] !== null) return;
         quiz.answers[quiz.index] = Number(button.dataset.answer);
-        content.querySelectorAll("[data-answer]").forEach(option => {
-          const selected = option === button;
-          option.classList.toggle("chosen",selected);
-          option.setAttribute("aria-pressed",String(selected));
-        });
-        content.querySelector("#quiz-next").disabled = false;
+        advanceQuiz();
       }));
-      content.querySelector("#quiz-next").addEventListener("click", advanceQuiz);
       startQuizTimer();
     }
     async function gradeGeneratedQuiz() {
@@ -3409,7 +3404,7 @@
     }
     function startQuizTimer() {
       clearInterval(quizTimer);
-      quiz.seconds = 30;
+      quiz.seconds = 15;
       quizTimer = setInterval(() => {
         if (!quiz || !document.getElementById("view-quiz").classList.contains("active")) {
           clearInterval(quizTimer);
