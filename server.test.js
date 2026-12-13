@@ -498,6 +498,7 @@ function supabaseMockServer(provider) {
       response.end(JSON.stringify({signedURL:`/object/sign/group-media/${GROUP_ID}/asset.png?token=short`}));
       return;
     }
+    // Mirror the production Gemini generateContent REST contract.
     if (provider && url.pathname === "/v1beta/models/gemini-3.8-flash:generateContent" && request.method === "POST") {
       const body=await readBody(request);
       provider.requests.push({headers:request.headers,body});
