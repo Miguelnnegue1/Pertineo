@@ -1329,3 +1329,9 @@ $$;
 
 revoke all on function public.list_my_group_live_streams() from public, anon;
 grant execute on function public.list_my_group_live_streams() to authenticated;
+
+
+-- Trigger/event-trigger functions are not client RPC endpoints.
+revoke all on function public.add_group_owner_membership() from public, anon, authenticated;
+revoke all on function public.create_profile_for_new_user() from public, anon, authenticated;
+revoke all on function public.rls_auto_enable() from public, anon, authenticated;
