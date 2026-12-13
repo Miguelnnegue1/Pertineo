@@ -36,6 +36,9 @@ jobs:
         run: |
           npm audit --json > audit-report.json || true
           node -e "const a=require('./audit-report.json'); const v=Object.entries(a.vulnerabilities||{}).map(([name,x])=>({name,severity:x.severity,range:x.range,fixAvailable:x.fixAvailable,advisories:x.via.filter(y=>typeof y==='object').map(y=>({title:y.title,url:y.url,range:y.range}))})); console.log(JSON.stringify({summary:a.metadata?.vulnerabilities,vulnerabilities:v},null,2))"
+      - name: Validar sintaxis JavaScript integrada en index.html
+        run: |
+          node -e "const fs=require('fs'); const vm=require('vm'); const html=fs.readFileSync('index.html','utf8'); const scripts=[...html.matchAll(/<script(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)]; if (!scripts.length) throw new Error('No se encontró JavaScript integrado'); scripts.forEach((match,index)=>new vm.Script(match[1],{filename:'index-inline-'+index+'.js'})); console.log('Sintaxis correcta en '+scripts.length+' script(s) integrado(s).');"
       - name: Ejecutar pruebas
         run: npm test
       - name: Exportar package-lock actualizado
