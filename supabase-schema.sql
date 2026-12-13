@@ -864,3 +864,9 @@ create policy "users delete own avatar images" on storage.objects
   for delete to authenticated using (
     bucket_id = 'avatars' and owner_id::text = (select auth.uid())::text
   );
+
+
+-- Trigger/event-trigger functions are not client RPC endpoints.
+revoke all on function public.add_group_owner_membership() from public, anon, authenticated;
+revoke all on function public.create_profile_for_new_user() from public, anon, authenticated;
+revoke all on function public.rls_auto_enable() from public, anon, authenticated;
