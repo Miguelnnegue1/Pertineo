@@ -305,6 +305,7 @@ begin
     'passing', passing, 'passed', passed);
 end;
 $$;
+
 revoke all on function public.grade_group_quiz(uuid, jsonb) from public, anon;
 grant execute on function public.grade_group_quiz(uuid, jsonb) to authenticated;
 
