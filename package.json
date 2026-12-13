@@ -79,5 +79,8 @@
     "esbuild": "^0.28.2",
     "firebase-tools": "^15.38.0",
     "supabase": "^2.122.1"
+  },
+  "overrides": {
+    "tar": "^8.0.2"
   }
 }
