@@ -2347,6 +2347,12 @@
         showToast(error.message || "La sesión se restauró, pero no se pudo cargar el perfil.");
       }
     }
+    function getAuthRedirectTo() {
+      const nativeAuth=window.pertineoNativeAuth;
+      const nativeApp=Boolean(nativeAuth && nativeAuth.isNative());
+      const desktopApp=Boolean(window.pertineoDesktop && window.pertineoDesktop.isDesktop);
+      return nativeApp || desktopApp ? "com.pertineo.app://auth/callback" : `${location.origin}${location.pathname}`;
+    }
     async function startGoogleSignIn() {
       if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
         throw new Error("Supabase no está configurado.");
@@ -2363,9 +2369,7 @@
         error.code = "session_storage_failed";
         throw error;
       }
-      const redirectTo = window.pertineoNativeAuth && window.pertineoNativeAuth.isNative()
-        ? "com.pertineo.app://auth/callback"
-        : `${location.origin}${location.pathname}`;
+      const redirectTo=getAuthRedirectTo();
       const authorizeUrl = new URL("/auth/v1/authorize",SUPABASE_URL);
       authorizeUrl.searchParams.set("provider","google");
       authorizeUrl.searchParams.set("redirect_to",redirectTo);
@@ -3581,7 +3585,7 @@
         let result;
         if (accountMode==="signup") {
           const credentials={password,data:{username:document.getElementById("account-username").value.trim()}};
-          result=await supabaseAuth("signup",{...credentials,email:identity});
+          result=await supabaseAuth(`signup?redirect_to=${encodeURIComponent(getAuthRedirectTo())}`,{...credentials,email:identity});
           if (result.access_token) {
             setSession(result);
             await refreshAccountUser(result.user);
@@ -3626,7 +3630,7 @@
     document.getElementById("resend-verification").addEventListener("click", async () => {
       if (!verification) return;
       try {
-        await supabaseAuth("resend",{
+        await supabaseAuth(`resend?redirect_to=${encodeURIComponent(getAuthRedirectTo())}`,{
           type:"signup",
           email:verification.identity
         });
