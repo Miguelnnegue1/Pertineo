@@ -30,14 +30,14 @@ jobs:
       - name: Configurar credenciales públicas de Supabase
         shell: pwsh
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_ANON_KEY || vars.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://ubrzwhldkxwafnpgvxsy.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_ANON_KEY || vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_8OPRTPwmxmFQPYrW29YT3A_jQRyb-2V' }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:SUPABASE_URL) -or [string]::IsNullOrWhiteSpace($env:SUPABASE_ANON_KEY)) {
             Write-Error "Configura SUPABASE_URL y SUPABASE_ANON_KEY en Settings > Secrets and variables > Actions."
             exit 1
           }
-          $envContent = "SUPABASE_URL=`"$($env:SUPABASE_URL)`"`nSUPABASE_ANON_KEY=`"$($env:SUPABASE_ANON_KEY)`"`n"
+          $envContent = "SUPABASE_URL=`"$($env:SUPABASE_URL)`"`r`nSUPABASE_ANON_KEY=`"$($env:SUPABASE_ANON_KEY)`"`r`n"
           [System.IO.File]::WriteAllText(".env", $envContent, [System.Text.UTF8Encoding]::new($false))
 
       - name: Validar sintaxis Electron
