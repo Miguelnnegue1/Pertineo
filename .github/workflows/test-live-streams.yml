@@ -25,5 +25,10 @@ jobs:
           cache: npm
       - name: Instalar dependencias
         run: npm ci
+      - name: Diagnosticar dependencias vulnerables
+        shell: bash
+        run: |
+          npm audit --json > audit-report.json || true
+          node -e "const a=require('./audit-report.json'); const v=Object.entries(a.vulnerabilities||{}).map(([name,x])=>({name,severity:x.severity,range:x.range,fixAvailable:x.fixAvailable,advisories:x.via.filter(y=>typeof y==='object').map(y=>({title:y.title,url:y.url,range:y.range}))})); console.log(JSON.stringify({summary:a.metadata?.vulnerabilities,vulnerabilities:v},null,2))"
       - name: Ejecutar pruebas
         run: npm test
