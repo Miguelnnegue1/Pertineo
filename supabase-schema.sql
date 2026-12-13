@@ -251,8 +251,16 @@ revoke all on public.quiz_attempts from public, anon, authenticated;
 create or replace function public.grade_group_quiz(p_group_id uuid, p_answers jsonb)
 returns jsonb language plpgsql security definer set search_path = ''
 as $$
-declare answer_count integer; question_count integer; key_count integer; score integer := 0;
-  attempt_count integer; item record; submitted integer; passing integer; passed boolean;
+declare
+  answer_count integer;
+  question_count integer;
+  key_count integer;
+  score integer := 0;
+  v_attempt_count integer;
+  item record;
+  submitted integer;
+  passing integer;
+  passed boolean;
 begin
   if auth.uid() is null then raise exception 'Authentication required' using errcode = '28000'; end if;
   if p_answers is null or jsonb_typeof(p_answers) is distinct from 'array' then
@@ -267,11 +275,11 @@ begin
   end if;
   insert into public.quiz_attempts (group_id, user_id) values (p_group_id, auth.uid())
     on conflict do nothing;
-  select qa.attempt_count into attempt_count from public.quiz_attempts qa
+  select qa.attempt_count into v_attempt_count from public.quiz_attempts as qa
     where qa.group_id = p_group_id and qa.user_id = auth.uid() for update;
-  if attempt_count >= 3 then raise exception 'Quiz attempt limit reached' using errcode = '42501'; end if;
-  update public.quiz_attempts set attempt_count = attempt_count + 1
-    where group_id = p_group_id and user_id = auth.uid();
+  if v_attempt_count >= 3 then raise exception 'Quiz attempt limit reached' using errcode = '42501'; end if;
+  update public.quiz_attempts as qa set attempt_count = qa.attempt_count + 1
+    where qa.group_id = p_group_id and qa.user_id = auth.uid();
   for item in
     select q.question_no, k.correct_index from public.quiz_questions q
       join public.quiz_answer_keys k using (group_id, question_no)
@@ -281,11 +289,7 @@ begin
         or (p_answers ->> (item.question_no - 1)) !~ '^(0|1|2|3|-1)$' then
       raise exception 'Invalid answer value' using errcode = '22023';
     end if;
-    begin
-      submitted := (p_answers ->> (item.question_no - 1))::integer;
-    exception when others then
-      raise exception 'Invalid answer value' using errcode = '22023';
-    end;
+    submitted := (p_answers ->> (item.question_no - 1))::integer;
     if submitted < -1 or submitted > 3 then
       raise exception 'Invalid answer value' using errcode = '22023';
     end if;
