@@ -140,13 +140,11 @@ function supabaseMockServer(provider) {
       response.end(JSON.stringify({signedURL:`/object/sign/group-media/${GROUP_ID}/asset.png?token=short`}));
       return;
     }
-    if (provider && url.pathname === "/v1/chat/completions" && request.method === "POST") {
+    if (provider && url.pathname === "/v1beta/models/gemini-3.8-flash:generateContent" && request.method === "POST") {
       const body=await readBody(request);
       provider.requests.push({headers:request.headers,body});
       response.writeHead(200, {"Content-Type":"application/json"});
-      response.end(JSON.stringify({
-        choices:[{message:{content:JSON.stringify({questions:provider.questions})}}]
-      }));
+      response.end(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({questions:provider.questions})}]},finishReason:"STOP"}]}));
       return;
     }
     response.writeHead(404);
@@ -461,8 +459,9 @@ test("AI questions are stored in Supabase and never expose answer keys", async t
   const supabaseUrl=await listen(supabase.server);
   const app=await createServer({
     supabaseUrl,supabaseAnonKey:"mock-public-anon-key",
-    openAIKey:"mock-openai-key",
-    openAIBaseUrl:`${supabaseUrl}/v1`
+    geminiApiKey:"mock-gemini-key",
+    geminiModel:"gemini-3.8-flash",
+    geminiApiBaseUrl:`${supabaseUrl}/v1beta`
   });
 
   test("avatar upload requires an authenticated same-origin user and enforces MIME and size", async t => {
@@ -506,9 +505,9 @@ test("AI questions are stored in Supabase and never expose answer keys", async t
   assert.equal(result.questions.length,30);
   assert.equal(Object.hasOwn(result.questions[0],"correct"),false);
   assert.equal(supabase.savedQuizzes[0].p_questions[0].correct_index,0);
-  assert.equal(provider.requests[0].headers.authorization,"Bearer mock-openai-key");
-  assert.match(provider.requests[0].body.messages[1].content,/Botánica/);
-  assert.equal(JSON.stringify(result).includes("mock-openai-key"),false);
+  assert.equal(provider.requests[0].headers["x-goog-api-key"],"mock-gemini-key");
+  assert.match(provider.requests[0].body.contents[0].parts[0].text,/Botánica/);
+  assert.equal(JSON.stringify(result).includes("mock-gemini-key"),false);
 });
 
 test("HTML has local Supabase config, no CDN SDK, and schema protects contact and member data", async t => {
@@ -766,7 +765,7 @@ test("public deploy config contains only the hosted Supabase client values", asy
   const webEnv=await fs.readFile(webEnvPath,"utf8");
   assert.match(webEnv,/^SUPABASE_URL=/m);
   assert.match(webEnv,/^SUPABASE_ANON_KEY=/m);
-  assert.doesNotMatch(webEnv,/SERVICE_ROLE|OPENAI_API_KEY|TURN_SHARED_SECRET/i);
+  assert.doesNotMatch(webEnv,/SERVICE_ROLE|GEMINI_API_KEY|TURN_SHARED_SECRET/i);
 });
 
 test("private group media upload enforces membership, real MIME signatures, and size", async t => {
