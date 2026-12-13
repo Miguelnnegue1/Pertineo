@@ -471,6 +471,12 @@ function supabaseMockServer(provider) {
       response.end(JSON.stringify([{id:"bc702bcb-405d-4c43-9c93-586a7fa0dd81"}]));
       return;
     }
+    if (url.pathname === "/rest/v1/rpc/list_group_quiz_question_history" && request.method === "POST") {
+      await readBody(request);
+      response.writeHead(200, {"Content-Type":"application/json"});
+      response.end(JSON.stringify(provider?.history || []));
+      return;
+    }
     if (url.pathname === "/rest/v1/rpc/save_group_quiz" && request.method === "POST") {
       savedQuizzes.push(await readBody(request));
       response.writeHead(204);
@@ -845,7 +851,7 @@ test("avatar upload requires an authenticated same-origin user and enforces MIME
 });
 
 test("AI questions are stored in Supabase and never expose answer keys", async t => {
-  const provider={requests:[],questions:sampleQuestions()};
+  const provider={requests:[],questions:sampleQuestions(),history:["¿Qué proceso permite a las plantas transformar la energía luminosa en energía química?"]};
   const supabase=supabaseMockServer(provider);
   const supabaseUrl=await listen(supabase.server);
   const app=await createServer({
@@ -872,6 +878,8 @@ test("AI questions are stored in Supabase and never expose answer keys", async t
   assert.equal(supabase.savedQuizzes[0].p_questions[0].correct_index,0);
   assert.equal(provider.requests[0].headers["x-goog-api-key"],"mock-gemini-key");
   assert.match(provider.requests[0].body.contents[0].parts[0].text,/Botánica/);
+  assert.match(provider.requests[0].body.contents[0].parts[0].text,/PREGUNTAS YA UTILIZADAS/);
+  assert.match(provider.requests[0].body.contents[0].parts[0].text,/transformar la energía luminosa/);
   assert.equal(JSON.stringify(result).includes("mock-gemini-key"),false);
 });
 
