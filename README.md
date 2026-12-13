@@ -10,26 +10,26 @@ Para que Web y Android funcionen fuera de la red local, despliega el servicio No
 
 1. Sube el proyecto a un repositorio privado de GitHub y crea un **Blueprint** en Render seleccionando ese repositorio.
 2. Al crear el servicio, configura `SUPABASE_URL` y `SUPABASE_ANON_KEY` con los valores públicos del proyecto Supabase alojado. No configures una clave `service_role`.
-3. Espera al despliegue. La URL pública de este servicio es `https://pertineo-tghl.onrender.com`.
-4. Cuando la URL responda correctamente, ábrela para usar la Web. Para compilar Android con este servicio ejecuta `npm run build:android -- -ServerUrl https://pertineo-tghl.onrender.com` y copia `dist/android/Pertineo-debug.apk`. No uses `localhost` ni una IP privada en una versión distribuida.
+3. Espera al despliegue. La URL pública de este servicio es `https://pertineo-z9ol.onrender.com`.
+4. Cuando la URL responda correctamente, ábrela para usar la Web. Para compilar Android con este servicio ejecuta `npm run build:android -- -ServerUrl https://pertineo-z9ol.onrender.com` y copia `dist/android/Pertineo-debug.apk`. No uses `localhost` ni una IP privada en una versión distribuida.
 5. En Supabase Auth, permite la URL HTTPS de Render en **Redirect URLs**. Para Google, el cliente OAuth debe autorizar como callback la URL que Supabase muestra para el proveedor (normalmente `https://<project-ref>.supabase.co/auth/v1/callback`); la URL de Render no sustituye ese callback.
 
 El backend alojado recibe las solicitudes de Web y Android, y Supabase conserva los datos compartidos. Windows ejecuta su API dentro de la propia app y también conecta directamente con el proyecto Supabase; no necesita que los otros dispositivos estén en la misma red. Todas las apps necesitan conexión a Internet: esta configuración elimina la dependencia de la Wi-Fi del PC, no habilita uso sin conexión. El plan gratuito de Render puede suspender el servicio tras inactividad y tardar en responder al primer acceso.
 
 ### Estado del despliegue
 
-Última comprobación: 4 de diciembre de 2026. Render ya muestra **Live** y `https://pertineo-tghl.onrender.com/` responde **HTTP 200**. El comando de inicio del servicio se cambió a `HOST=0.0.0.0 node server.js` para evitar tanto la dependencia de `scripts/build-web.js` ausente en la fuente conectada como la escucha exclusiva en `127.0.0.1`. Sin embargo, la rama `main` conectada en GitHub (commit `40e459b`) solo contiene `README.md`, `index.html`, `index.js`, `package.json` y `server.js`: las solicitudes de `native-auth.js`, `firebase-client.js`, `service-worker.js` y `pertineo-logo.png` siguen devolviendo HTTP 500. Por tanto, el 503 del servidor está corregido, pero la autenticación y los recursos web no se consideran verificados hasta sincronizar los archivos actuales del proyecto con GitHub y volver a desplegar. Los paquetes actualizados están en `APPS`.
+Última comprobación: 4 de diciembre de 2026. Render ya muestra **Live** y `https://pertineo-z9ol.onrender.com/` responde **HTTP 200**. El comando de inicio del servicio se cambió a `HOST=0.0.0.0 node server.js` para evitar tanto la dependencia de `scripts/build-web.js` ausente en la fuente conectada como la escucha exclusiva en `127.0.0.1`. Sin embargo, la rama `main` conectada en GitHub (commit `40e459b`) solo contiene `README.md`, `index.html`, `index.js`, `package.json` y `server.js`: las solicitudes de `native-auth.js`, `firebase-client.js`, `service-worker.js` y `pertineo-logo.png` siguen devolviendo HTTP 500. Por tanto, el 503 del servidor está corregido, pero la autenticación y los recursos web no se consideran verificados hasta sincronizar los archivos actuales del proyecto con GitHub y volver a desplegar. Los paquetes actualizados están en `APPS`.
 
 Para completar la recuperación:
 
 1. Sincroniza con la rama conectada en GitHub los archivos actuales del proyecto, incluidos `native-auth.js`, `firebase-client.js`, `service-worker.js` y `pertineo-logo.png`, y vuelve a desplegar.
 2. Comprueba en Render que el despliegue quede **Live** y que la raíz y esos cuatro recursos respondan sin errores. El comando de inicio actual es `HOST=0.0.0.0 node server.js`; Render proporciona `PORT`.
 3. En **Environment**, confirma que `SUPABASE_URL` y `SUPABASE_ANON_KEY` estén configuradas con la URL del proyecto Supabase y su clave pública `anon`/`publishable`. No uses `service_role`.
-4. En Supabase Auth, incluye `https://pertineo-tghl.onrender.com` en las URL de retorno permitidas. Para Google, configura además el callback de Supabase que aparece en el proveedor de Google.
+4. En Supabase Auth, incluye `https://pertineo-z9ol.onrender.com` en las URL de retorno permitidas. Para Google, configura además el callback de Supabase que aparece en el proveedor de Google.
 
 ## Servidor local
 
-Para Supabase local requiere Node.js 20.6 o posterior y Docker Desktop instalado e iniciado. La primera instalación descarga imágenes; después, la base de datos, autenticación y archivos se ejecutan localmente y persisten en el volumen de Docker.
+Para Supabase local requiere Node.js 24.12.0 o posterior y Docker Desktop instalado e iniciado. La primera instalación descarga imágenes; después, la base de datos, autenticación y archivos se ejecutan localmente y persisten en el volumen de Docker.
 
 Para iniciar directamente el servidor web con la configuración de `.env`, ejecuta `npm run dev` y abre <http://127.0.0.1:3000>. Este comando también copia `.env` a `%APPDATA%\Pertineo` para la app de Windows y escucha en la red local para Android. Usa solo una red Wi-Fi privada de confianza y no publiques el puerto en Internet. Para iniciar Supabase local junto con la app, usa `npm run start:local`.
 
@@ -55,7 +55,7 @@ En el proyecto Supabase alojado está activada la confirmación por correo. Por 
 
 - **Web/PWA:** ejecuta `npm run build:web`; el paquete de la web queda en `dist/web`. Para usar todas las funciones con datos locales, arranca el servidor con `npm run start:local` y visita <http://127.0.0.1:3000>.
 - **Windows:** ejecuta `npm run build:windows`; el ejecutable portátil se genera en `dist/windows`. Usa el `.env` sincronizado en `%APPDATA%\Pertineo` por `npm run dev`. La app de escritorio usa el puerto `3100`, independiente del servidor web.
-- **Android:** para desarrollo local puedes compilar con una URL HTTP de la LAN. Para distribuir la app usa `npm run build:android -- -ServerUrl https://pertineo-tghl.onrender.com`. El APK de depuración se copia a `dist/android/Pertineo-debug.apk`. La app necesita Internet y que el backend público/Supabase estén disponibles; no necesita la Wi-Fi del PC ni que los dispositivos estén en la misma red.
+- **Android:** para desarrollo local puedes compilar con una URL HTTP de la LAN. Para distribuir la app usa `npm run build:android -- -ServerUrl https://pertineo-z9ol.onrender.com`. El APK de depuración se copia a `dist/android/Pertineo-debug.apk`. La app necesita Internet y que el backend público/Supabase estén disponibles; no necesita la Wi-Fi del PC ni que los dispositivos estén en la misma red.
 
 La interfaz web y la de Windows comparten un diseño adaptable: en pantallas amplias usa navegación lateral y varias columnas; en tablets y móviles reorganiza el contenido, cambia la navegación y evita el desplazamiento horizontal.
 
