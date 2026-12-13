@@ -509,7 +509,9 @@ function supabaseMockServer(provider) {
       const body=await readBody(request);
       provider.requests.push({headers:request.headers,body});
       response.writeHead(200, {"Content-Type":"application/json"});
-      response.end(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({questions:provider.questions})}]},finishReason:"STOP"}]}));
+      const generatedQuestions=Array.isArray(provider.questionsByAttempt)&&provider.questionsByAttempt.length
+        ?provider.questionsByAttempt.shift():provider.questions;
+      response.end(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({questions:generatedQuestions})}]},finishReason:"STOP"}]}));
       return;
     }
     response.writeHead(404);
@@ -852,7 +854,9 @@ test("avatar upload requires an authenticated same-origin user and enforces MIME
 });
 
 test("AI questions are stored in Supabase and never expose answer keys", async t => {
-  const provider={requests:[],questions:sampleQuestions(),history:["¿Qué proceso permite a las plantas transformar la energía luminosa en energía química?"]};
+  const previousQuestion=sampleQuestions(1)[0].q;
+  const freshQuestions=sampleQuestions().map((question,index)=>({...question,q:`Pregunta inédita número ${index+1} sobre un conocimiento distinto?`}));
+  const provider={requests:[],questions:sampleQuestions(),questionsByAttempt:[sampleQuestions(),freshQuestions],history:[previousQuestion]};
   const supabase=supabaseMockServer(provider);
   const supabaseUrl=await listen(supabase.server);
   const app=await createServer({
@@ -875,6 +879,7 @@ test("AI questions are stored in Supabase and never expose answer keys", async t
   assert.equal(response.status,201);
   const result=await response.json();
   assert.equal(result.questions.length,30);
+  assert.equal(provider.requests.length,2,"Gemini debe regenerar el test si devuelve una pregunta histórica");
   assert.equal(Object.hasOwn(result.questions[0],"correct"),false);
   assert.equal(supabase.savedQuizzes[0].p_questions[0].correct_index,0);
   assert.equal(provider.requests[0].headers["x-goog-api-key"],"mock-gemini-key");
