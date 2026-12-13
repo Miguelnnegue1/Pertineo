@@ -4572,6 +4572,11 @@
     renderGroupLists();
     renderStatuses();
     void updatePushControls();
+    window.addEventListener("pertineo:oauth-callback",event=>{
+      const callbackUrl=event.detail;
+      if (typeof callbackUrl!=="string") return;
+      void handleNativeAuthCallback(callbackUrl).catch(error=>showToast(accountAuthErrorMessage(error)));
+    });
     if (window.pertineoNativeAuth) {
       window.pertineoNativeAuth.onCallback(callbackUrl => {
         void handleNativeAuthCallback(callbackUrl).catch(error => {
