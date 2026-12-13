@@ -884,7 +884,7 @@ test("AI questions are stored in Supabase and never expose answer keys", async t
   assert.equal(provider.requests[0].headers["x-goog-api-key"],"mock-gemini-key");
   assert.match(provider.requests[0].body.contents[0].parts[0].text,/Botánica/);
   assert.match(provider.requests[0].body.contents[0].parts[0].text,/PREGUNTAS YA UTILIZADAS/);
-  assert.match(provider.requests[0].body.contents[0].parts[0].text,/transformar la energía luminosa/);
+  assert.match(provider.requests[0].body.contents[0].parts[0].text,/pregunta única número 1/);
   assert.equal(JSON.stringify(result).includes("mock-gemini-key"),false);
 });
 
