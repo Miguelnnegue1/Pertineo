@@ -2617,9 +2617,17 @@
       const query=new URLSearchParams(callback.search);
       const hash=new URLSearchParams(callback.hash.replace(/^#/,""));
       const tokenHash=query.get("token_hash")||hash.get("token_hash");
+      const token=query.get("token")||hash.get("token");
       const verifyType=query.get("type")||hash.get("type")||"signup";
-      if (!tokenHash || !["email","signup","magiclink"].includes(verifyType)) return false;
-      const verified=await supabaseAuth("verify",{token_hash:tokenHash,type:verifyType});
+      if (!["email","signup","magiclink"].includes(verifyType)) return false;
+      let verified;
+      if (tokenHash) {
+        verified=await supabaseAuth("verify",{token_hash:tokenHash,type:verifyType});
+      } else if (token) {
+        const identity=verification?.identity||document.getElementById("account-identity").value.trim();
+        if (!identity.includes("@")) throw new Error("Introduce el correo de la cuenta antes de confirmar el enlace.");
+        verified=await supabaseAuth("verify",{type:verifyType,token,email:identity});
+      } else return false;
       if (!verified || !verified.access_token || !verified.user) throw new Error("Supabase no devolvió una sesión válida después de confirmar el correo.");
       setSession(verified);
       verification=null;
@@ -2628,6 +2636,7 @@
       if (cleanCurrentUrl) {
         const cleanUrl=new URL(location.href);
         cleanUrl.searchParams.delete("token_hash");
+        cleanUrl.searchParams.delete("token");
         cleanUrl.searchParams.delete("type");
         cleanUrl.hash="";
         history.replaceState(null,"",cleanUrl.pathname+cleanUrl.search);
