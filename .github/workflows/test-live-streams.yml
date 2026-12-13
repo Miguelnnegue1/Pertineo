@@ -25,6 +25,10 @@ jobs:
           cache: npm
       - name: Instalar dependencias
         run: npm ci
+      - name: Aplicar parches de seguridad compatibles
+        run: npm audit fix --package-lock-only
+      - name: Reinstalar desde el bloqueo actualizado
+        run: npm ci
       - name: Diagnosticar dependencias vulnerables
         shell: bash
         run: |
@@ -32,3 +36,11 @@ jobs:
           node -e "const a=require('./audit-report.json'); const v=Object.entries(a.vulnerabilities||{}).map(([name,x])=>({name,severity:x.severity,range:x.range,fixAvailable:x.fixAvailable,advisories:x.via.filter(y=>typeof y==='object').map(y=>({title:y.title,url:y.url,range:y.range}))})); console.log(JSON.stringify({summary:a.metadata?.vulnerabilities,vulnerabilities:v},null,2))"
       - name: Ejecutar pruebas
         run: npm test
+      - name: Exportar package-lock actualizado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pertineo-package-lock-audit
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
