@@ -59,3 +59,9 @@ $$;
 
 revoke all on function public.grade_group_quiz(uuid, jsonb) from public, anon;
 grant execute on function public.grade_group_quiz(uuid, jsonb) to authenticated;
+
+
+-- Trigger/event-trigger functions are not client RPC endpoints.
+revoke all on function public.add_group_owner_membership() from public, anon, authenticated;
+revoke all on function public.create_profile_for_new_user() from public, anon, authenticated;
+revoke all on function public.rls_auto_enable() from public, anon, authenticated;
