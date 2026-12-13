@@ -2579,7 +2579,9 @@
     }
     function getAuthRedirectTo() {
       const nativeAuth=window.pertineoNativeAuth;
-      return nativeAuth && nativeAuth.isNative()
+      const nativeApp=Boolean(nativeAuth && nativeAuth.isNative());
+      const desktopApp=Boolean(window.pertineoDesktop && window.pertineoDesktop.isDesktop);
+      return nativeApp || desktopApp
         ? "com.pertineo.app://auth/callback"
         : `${location.origin}${location.pathname}`;
     }
