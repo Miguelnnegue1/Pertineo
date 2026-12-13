@@ -2457,7 +2457,7 @@
         statusData=await Promise.all(rows.map(async row=>{
           const payload=row.payload||{};
           let mediaUrl="";
-          if (["image","video","audio","sticker"].includes(row.content_type)) {
+          if (["image","video","audio"].includes(row.content_type)) {
             try { mediaUrl=await signedGroupMedia(row.group_id,payload.path); } catch {}
           }
           return {
