@@ -328,7 +328,7 @@ async function generateQuestions({ topic, category, reference, previousQuestions
   const questions = validateTopicQuestions(parsed.questions);
   const used = new Set(history.map(normalizeText));
   if (questions.some(question => used.has(normalizeText(question.q)))) {
-    const error = new Error("Gemini devolvió una pregunta utilizada anteriormente. Se volverá a generar el test.");
+    const error = new Error("QUESTION_ALREADY_USED: Gemini devolvió una pregunta utilizada anteriormente. Se volverá a generar el test.");
     error.code = "QUESTION_ALREADY_USED";
     throw error;
   }
