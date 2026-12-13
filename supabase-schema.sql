@@ -1335,3 +1335,44 @@ grant execute on function public.list_my_group_live_streams() to authenticated;
 revoke all on function public.add_group_owner_membership() from public, anon, authenticated;
 revoke all on function public.create_profile_for_new_user() from public, anon, authenticated;
 revoke all on function public.rls_auto_enable() from public, anon, authenticated;
+
+
+-- Cache auth.uid() once per statement in policies instead of per row.
+DO $policy_opt$
+DECLARE
+  p record;
+  v_using text;
+  v_check text;
+BEGIN
+  FOR p IN
+    SELECT schemaname, tablename, policyname, qual, with_check
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND policyname = ANY (ARRAY[
+        'members update group profile',
+        'dueno lee sus bloqueos',
+        'dueno crea sus bloqueos',
+        'dueno quita sus bloqueos',
+        'autor ve quien leyo sus mensajes',
+        'dueno crea su clave publica',
+        'dueno actualiza su clave publica',
+        'miembro lee su copia de la clave',
+        'miembro reparte la clave del grupo',
+        'dueno lee sus stickers favoritos',
+        'miembro guarda stickers favoritos de su grupo',
+        'dueno quita sus stickers favoritos'
+      ])
+  LOOP
+    v_using := CASE WHEN p.qual IS NULL THEN NULL
+      ELSE replace(p.qual, 'auth.uid()', '(select auth.uid())') END;
+    v_check := CASE WHEN p.with_check IS NULL THEN NULL
+      ELSE replace(p.with_check, 'auth.uid()', '(select auth.uid())') END;
+    EXECUTE format(
+      'ALTER POLICY %I ON %I.%I%s%s',
+      p.policyname, p.schemaname, p.tablename,
+      CASE WHEN v_using IS NULL THEN '' ELSE format(' USING (%s)', v_using) END,
+      CASE WHEN v_check IS NULL THEN '' ELSE format(' WITH CHECK (%s)', v_check) END
+    );
+  END LOOP;
+END;
+$policy_opt$;
