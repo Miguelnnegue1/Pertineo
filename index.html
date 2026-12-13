@@ -4432,7 +4432,7 @@
       button.disabled=true;
       status.textContent="Confirmando el correo…";
       try {
-        if (/^\\d{6,10}$/.test(value)) {
+        if (/^\d{6,10}$/.test(value)) {
           const verified=await supabaseAuth("verify",{type:verification?.type==="email"?"email":"signup",token:value,email:identity});
           if (!verified?.access_token||!verified.user) throw new Error("El código no produjo una sesión válida.");
           setSession(verified);
