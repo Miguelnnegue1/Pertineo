@@ -49,6 +49,9 @@ jobs:
           test -n "$SUPABASE_URL" && test -n "$SUPABASE_ANON_KEY"
           printf 'SUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > .env
 
+      - name: Validar sintaxis JavaScript integrada en index.html
+        run: |
+          node -e "const fs=require('fs'); const vm=require('vm'); const html=fs.readFileSync('index.html','utf8'); const scripts=[...html.matchAll(/<script(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/gi)]; if (!scripts.length) throw new Error('No se encontró JavaScript integrado'); scripts.forEach((match,index)=>new vm.Script(match[1],{filename:'index-inline-'+index+'.js'})); console.log('Sintaxis correcta en '+scripts.length+' script(s) integrado(s).');"
       - name: Ejecutar pruebas del proyecto
         run: npm test
 
