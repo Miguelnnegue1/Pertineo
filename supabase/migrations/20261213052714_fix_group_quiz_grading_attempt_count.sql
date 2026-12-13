@@ -106,3 +106,31 @@ BEGIN
   END LOOP;
 END;
 $policy_opt$;
+
+
+-- Cover foreign keys used by membership, messaging, live streams and group lookups.
+create index if not exists idx_bloqueos_blocked_id on public.bloqueos (blocked_id);
+create index if not exists idx_call_signals_recipient_id on public.call_signals (recipient_id);
+create index if not exists idx_call_signals_sender_id on public.call_signals (sender_id);
+create index if not exists idx_claves_grupo_creada_por on public.claves_grupo (creada_por);
+create index if not exists idx_claves_grupo_user_id on public.claves_grupo (user_id);
+create index if not exists idx_group_live_chat_author_id on public.group_live_chat (author_id);
+create index if not exists idx_group_live_chat_stream_group on public.group_live_chat (stream_id, group_id);
+create index if not exists idx_group_live_participants_invited_by on public.group_live_participants (invited_by);
+create index if not exists idx_group_live_participants_stream_group on public.group_live_participants (stream_id, group_id);
+create index if not exists idx_group_live_streams_host_id on public.group_live_streams (host_id);
+create index if not exists idx_group_memberships_user_id on public.group_memberships (user_id);
+create index if not exists idx_group_message_reactions_user_id on public.group_message_reactions (user_id);
+create index if not exists idx_group_messages_author_id on public.group_messages (author_id);
+create index if not exists idx_group_messages_group_id on public.group_messages (group_id);
+create index if not exists idx_group_poll_votes_user_id on public.group_poll_votes (user_id);
+create index if not exists idx_group_statuses_author_id on public.group_statuses (author_id);
+create index if not exists idx_group_statuses_group_id on public.group_statuses (group_id);
+create index if not exists idx_groups_owner_id on public.groups (owner_id);
+create index if not exists idx_lecturas_mensajes_user_id on public.lecturas_mensajes (user_id);
+create index if not exists idx_live_comments_group_id on public.live_comments (group_id);
+create index if not exists idx_live_comments_user_id on public.live_comments (user_id);
+create index if not exists idx_live_guests_group_id on public.live_guests (group_id);
+create index if not exists idx_live_guests_host_id on public.live_guests (host_id);
+create index if not exists idx_quiz_attempts_user_id on public.quiz_attempts (user_id);
+create index if not exists idx_sticker_favoritos_group_id on public.sticker_favoritos (group_id);
